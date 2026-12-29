@@ -10,8 +10,9 @@ android {
         applicationId = "com.ghzzz.bmw.ql"
         minSdk = 30
         targetSdk = 35
+        // The 0.3.x transparent and frosted betas share this test batch for reversible updates.
         versionCode = 8
-        versionName = "0.3.0"
+        versionName = "0.3.4"
     }
 
     // The two test APKs update one another. A different applicationId would

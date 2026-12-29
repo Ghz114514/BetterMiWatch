@@ -26,4 +26,20 @@ class TraySpringTest {
         assertTrue(samples.drop(180).all { it < 1f })
         assertTrue(samples.drop(365).all { it == 0f })
     }
+
+    @Test fun movingBackdropIsPresentFromTheFirstVisibleShellPixel() {
+        for (n in 1..QuickConfig.LIMIT) {
+            val spring = TraySpring(n)
+            assertFalse(spring.intersectsDial(TraySpring.TRAVEL))
+            for (ms in 0..365) {
+                val d = TraySpring.displacement(ms.toFloat())
+                if (spring.intersectsDial(d)) continue
+                for (angle in 30..ArcGeometry.end(n).toInt()) {
+                    val x = ArcGeometry.x(angle.toFloat()) - 240f + spring.axisX*d
+                    val y = ArcGeometry.y(angle.toFloat()) - 240f + spring.axisY*d
+                    assertTrue(hypot(x,y) > 240f + ArcGeometry.HALF)
+                }
+            }
+        }
+    }
 }

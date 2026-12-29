@@ -7,6 +7,16 @@ class TraySpring(count: Int) {
     private val angle = Math.toRadians((ArcGeometry.FIRST + ArcGeometry.end(count)) / 2.0)
     val axisX = cos(angle).toFloat()
     val axisY = sin(angle).toFloat()
+    // The farthest endpoints from the direction of travel reach the dial first.
+    // Until then even the blur masks must stay out of the compositor's visible list.
+    private val endX = ArcGeometry.x(ArcGeometry.end(count)) - ArcGeometry.CENTER
+    private val endY = ArcGeometry.y(ArcGeometry.end(count)) - ArcGeometry.CENTER
+    fun intersectsDial(distance: Float): Boolean {
+        val x = endX + axisX * distance
+        val y = endY + axisY * distance
+        val reach = ArcGeometry.CENTER + ArcGeometry.HALF + 1f
+        return x*x + y*y <= reach*reach
+    }
     companion object {
         const val DURATION = 365L
         const val TRAVEL = 192f

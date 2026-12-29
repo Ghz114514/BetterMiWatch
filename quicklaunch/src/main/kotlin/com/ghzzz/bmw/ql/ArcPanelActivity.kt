@@ -79,6 +79,7 @@ class ArcPanelActivity : WatchActivity(), ArcPanelView.Host {
             setContentView(welcome)
             welcome.post { if (!isFinishing) { firstFrame(); visibleFrame() } }
         } else {
+            services.record("FROST_REQUEST")
             panel = ArcPanelView(this, tray, machine, cfg, this)
             setContentView(panel)
         }
@@ -97,7 +98,11 @@ class ArcPanelActivity : WatchActivity(), ArcPanelView.Host {
         syncFocus()
     }
     override fun committed() { if (!closing) services.record("ON_SCREEN") }
-    override fun settled() { if (!closing) services.record("SETTLED") }
+    override fun settled() {
+        if (closing) return
+        services.record("SETTLED")
+    }
+    override fun frostStatus(status: String) { services.record("FROST $status") }
 
     override fun selectionChanged() {
         val s = open?.machine ?: return

@@ -2,9 +2,10 @@ package com.ghzzz.bmw.ql.ui
 
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
-import android.content.Context
+import android.app.Activity
 import android.graphics.Canvas
 import android.graphics.Rect
+import android.os.Build
 import android.os.Bundle
 import android.view.*
 import android.view.accessibility.AccessibilityEvent
@@ -13,6 +14,7 @@ import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import android.view.animation.PathInterpolator
 import android.widget.Button
+import android.widget.FrameLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.customview.widget.ExploreByTouchHelper
@@ -21,17 +23,18 @@ import com.ghzzz.bmw.ql.*
 import kotlin.math.*
 
 class ArcPanelView(
-    context: Context,
+    context: Activity,
     val tray: Tray,
     val state: PanelSession,
     private val settings: QuickConfig,
     private val host: Host
-) : View(context) {
+) : FrameLayout(context) {
     interface Host {
         fun firstFrame()
         fun visibleFrame()
         fun committed()
         fun settled()
+        fun frostStatus(status: String)
         fun selectionChanged()
         fun updateTimer()
         fun launch(token: LaunchToken)
@@ -50,7 +53,8 @@ class ArcPanelView(
     private var renderedX = 0f
     private var renderedY = 0f
     private var visible = false
-    private var settledOnce = false
+    internal var entranceSettled = false
+        private set
     private var drawnEpoch = -1L
     val canConfirm get() = state.active && visible && drawnEpoch == state.epoch && tracked < 0 && !exploring &&
         !drag && abs(position - state.position) < .01f
@@ -91,7 +95,13 @@ class ArcPanelView(
         isFocusableInTouchMode = true
         isClickable = true
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+        descendantFocusability = FOCUS_BLOCK_DESCENDANTS
         ViewCompat.setAccessibilityDelegate(this, helper)
+        if (Build.VERSION.SDK_INT >= 31) {
+            TrayFrost.create(context, tray.faces.size, host::frostStatus)?.let {
+                addView(it, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+            }
+        } else host.frostStatus("LEGACY")
     }
 
     override fun onAttachedToWindow() {
@@ -130,16 +140,24 @@ class ArcPanelView(
         pressMotion = animateFloat(press, goal, if (goal > 0f) 60 else 80) { press = it }
     }
 
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
+    // Only decorative views are below the panel. Input always uses the same coordinates
+    // as the rendered icons and cannot be consumed by a mask.
+    override fun onInterceptTouchEvent(ev: MotionEvent) = true
+
+    override fun dispatchDraw(canvas: Canvas) {
         val save = canvas.save()
-        canvas.translate(width * .5f, height * .5f)
-        canvas.scale(scale, scale)
-        canvas.translate(-240f, -240f)
         val d = TraySpring.displacement(enter)
         renderedX = spring.axisX * d
         renderedY = spring.axisY * d
-        renderer.draw(canvas, tray, position, pressedIndex, press, dx = renderedX, dy = renderedY)
+        // Move both the backdrop render nodes (physical pixels) and Canvas foreground
+        // (480-unit dial) with one transform, including the first bounce and early exit.
+        val s = scale
+        canvas.translate(renderedX * s, renderedY * s)
+        if (childCount != 0 && spring.intersectsDial(d)) super.dispatchDraw(canvas)
+        canvas.translate(width * .5f, height * .5f)
+        canvas.scale(s, s)
+        canvas.translate(-240f, -240f)
+        renderer.draw(canvas, tray, position, pressedIndex, press)
         if (abs(position - state.position) < .01f) drawnEpoch = state.epoch
         canvas.restoreToCount(save)
         if (!started) {
@@ -153,8 +171,8 @@ class ArcPanelView(
             }
             post { if (isAttachedToWindow) { host.visibleFrame(); helper.invalidateRoot() } }
         }
-        if (!settledOnce && enter >= TraySpring.DURATION) {
-            settledOnce = true
+        if (!entranceSettled && enter >= TraySpring.DURATION) {
+            entranceSettled = true
             post { if (isAttachedToWindow) { host.settled(); helper.invalidateRoot() } }
         }
     }

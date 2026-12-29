@@ -290,6 +290,40 @@ class WatchFlowTest {
         assertEquals(appList[1].component, view.state.selected)
     }
 
+    @Test fun blurOutlineIsAlreadyRoundedBeforeTheFirstDrawEvenIfThereIsNoAnimation() {
+        for (n in 1..3) for (box in FrostGeometry.insideTray(n,480,480)) {
+            val background = FrostShape(box)
+            assertTrue(background.bounds.isEmpty)
+            val outline = Outline()
+            background.getOutline(outline)
+            val bounds = Rect()
+            assertTrue(outline.getRect(bounds))
+            assertEquals(Rect(0,0,box.width,box.height),bounds)
+            assertEquals(box.height * .5f,outline.radius,0f)
+            assertEquals(Color.TRANSPARENT,background.color)
+        }
+    }
+
+    @Test fun decorativeLayersCannotTakeFocusOrInterceptIconTaps() {
+        seed()
+        val a = panel().get()
+        val v = content(a).getChildAt(0) as ArcPanelView
+        val decoration = View(a).apply {
+            isFocusableInTouchMode = true
+            isClickable = true
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            setOnClickListener { fail("A decorative child received input") }
+        }
+        v.addView(decoration, ViewGroup.LayoutParams(-1,-1))
+        draw(v)
+        assertFalse(decoration.requestFocus())
+        assertTrue(v.hasWindowFocus())
+        touch(v,MotionEvent.ACTION_DOWN,389f,326f)
+        touch(v,MotionEvent.ACTION_UP,389f,326f)
+        until("selected app launched") { a.isFinishing }
+        assertEquals(appList[0].component, shadowOf(a).nextStartedActivity?.component?.flattenToString())
+    }
+
     @Test fun touchDragMovesToNextAndBackdropDismisses() {
         seed()
         val a = panel().get()
@@ -343,6 +377,39 @@ class WatchFlowTest {
         org.robolectric.util.ReflectionHelpers.callStaticMethod<Unit>(android.animation.ValueAnimator::class.java,
             "setDurationScale", org.robolectric.util.ReflectionHelpers.ClassParameter.from(Float::class.javaPrimitiveType, scale))
         assertEquals(scale != 0f, android.animation.ValueAnimator.areAnimatorsEnabled())
+    }
+
+    @Test fun frostIsRequestedBeforeFirstFrameWithoutArmingUntilFocusOrDuplicatingOnHandoff() {
+        seed()
+        val entry = launch<QuickEntryActivity>(startIntent()).get()
+        until("launcher forwards") { entry.isFinishing }
+        val instance = Robolectric.buildActivity(ArcPanelActivity::class.java,
+            shadowOf(entry).nextStartedActivity).setup()
+        activities.add(instance)
+        val a = instance.get()
+        until("panel attached") { a.window.peekDecorView()?.isAttachedToWindow == true }
+        instance.windowFocusChanged(false)
+        until("tray allocated") { content(a).getChildAt(0) is ArcPanelView }
+        val v = content(a).getChildAt(0) as ArcPanelView
+        assertEquals(if (BuildConfig.PROBE) 1 else 0, app.traceLines().count { it.endsWith("FROST_REQUEST") })
+        draw(content(a))
+        clock.idleFor(420,TimeUnit.MILLISECONDS)
+        draw(content(a))
+        clock.idle()
+        assertTrue(v.entranceSettled)
+        assertFalse(v.state.active)
+        if (BuildConfig.PROBE) {
+            val events = app.traceLines().reversed()
+            assertTrue(events.indexOfFirst { it.endsWith("FROST_REQUEST") } < events.indexOfFirst { it.contains(" FRAME ") })
+        }
+        instance.windowFocusChanged(true)
+        assertTrue(v.state.active)
+        instance.windowFocusChanged(false)
+        clock.idleFor(44, TimeUnit.MILLISECONDS)
+        instance.windowFocusChanged(true)
+        assertTrue(v.state.active)
+        assertEquals(if (BuildConfig.PROBE) 1 else 0, app.traceLines().count { it.endsWith("FROST_REQUEST") })
+        assertNull(shadowOf(a).nextStartedActivity)
     }
 
     @Test fun timeoutWithAnimationsDisabledHasNoInvisibleTail() {
