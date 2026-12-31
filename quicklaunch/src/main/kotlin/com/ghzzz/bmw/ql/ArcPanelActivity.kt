@@ -20,6 +20,7 @@ class ArcPanelActivity : WatchActivity(), ArcPanelView.Host {
     private var open: OpenPanel? = null
     private var panel: ArcPanelView? = null
     private var config: QuickConfig? = null
+    private var effectiveLongPress = true
     private val handler = Handler(Looper.getMainLooper())
     private val checkTime = Runnable { updateTimer() }
     private val recheckFocus = Runnable { syncFocus() }
@@ -60,6 +61,9 @@ class ArcPanelActivity : WatchActivity(), ArcPanelView.Host {
         ui.launch {
             try {
                 val tray = (p.tray ?: services.prepare(cfg).also { p.tray = it }).await()
+                // Only the opt-out case checks the recovery route, once per panel; no polling.
+                effectiveLongPress = cfg.panelLongPress || withContext(Dispatchers.IO) { !ManagerAccess.available(services) }
+                if (!cfg.panelLongPress && effectiveLongPress) services.record("LONG_PRESS_RECOVERY")
                 if (isFinishing || closing || services.current !== p || !p.machine.alive(now()) || !unlocked()) {
                     closeNow()
                 } else present(tray, cfg, p.machine)
@@ -75,12 +79,12 @@ class ArcPanelActivity : WatchActivity(), ArcPanelView.Host {
         machine.loaded(tray?.faces?.map { it.id }.orEmpty(), maxOf(timeout.toLong(), cfg.idleMs),
             cfg.confirmMode == ConfirmMode.AUTO, now())
         if (tray == null) {
-            val welcome = WelcomeView(this, cfg.items.isNotEmpty(), ::openSettings, ::cancel)
+            val welcome = WelcomeView(this, cfg.items.isNotEmpty(), ::openSettingsDirect, ::cancel)
             setContentView(welcome)
             welcome.post { if (!isFinishing) { firstFrame(); visibleFrame() } }
         } else {
             services.record("FROST_REQUEST")
-            panel = ArcPanelView(this, tray, machine, cfg, this)
+            panel = ArcPanelView(this, tray, machine, cfg, this, effectiveLongPress)
             setContentView(panel)
         }
         syncFocus()
@@ -273,6 +277,10 @@ class ArcPanelActivity : WatchActivity(), ArcPanelView.Host {
     }
 
     override fun openSettings() {
+        if (effectiveLongPress) openSettingsDirect()
+    }
+
+    private fun openSettingsDirect() {
         if (!foreground || closing || isFinishing || !hasWindowFocus() || !unlocked()) return
         val add = config?.items?.isEmpty() == true
         detach()

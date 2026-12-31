@@ -45,3 +45,11 @@ signing.properties
 /0[1-9]-*.md
 /logcat*.txt
 /bugreport*
+
+# Only the pinned native helper is generated locally from the checked-in C source.
+/manager/app/src/probe/jniLibs/armeabi-v7a/libbmw_scope_root.so
+*.dex
+*.img
+*.apex
+*.capex
+*.aar

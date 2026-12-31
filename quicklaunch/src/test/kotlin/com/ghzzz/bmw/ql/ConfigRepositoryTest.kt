@@ -34,6 +34,24 @@ class ConfigRepositoryTest {
             .decodeToString().replace("4000", "-1").toByteArray()))
     }
 
+    @Test fun longPressDefaultsOnForLegacyAndPersistsWithoutChangingOtherFields() = runBlocking {
+        val config = QuickConfig(items = listOf(target), material = Glass.CLASSIC)
+        val legacy = org.json.JSONObject(ConfigSerializer.encode(config).decodeToString()).apply {
+            remove("panelLongPress")
+        }.toString().toByteArray()
+        assertEquals(Snapshot.Valid(config), ConfigSerializer.decode(legacy))
+        val changed = config.copy(panelLongPress = false)
+        assertEquals(Snapshot.Valid(changed), ConfigSerializer.decode(ConfigSerializer.encode(changed)))
+        assertFalse(config.sameSettingsAs(changed))
+        withStore(RuntimeEnvironment.getApplication()) { repo ->
+            val old = repo.update(0) { config }
+            val saved = repo.updateSettings(old) { it.copy(panelLongPress = false) }
+            assertFalse(saved.panelLongPress)
+            assertEquals(old.copy(revision = old.revision + 1, panelLongPress = false),saved)
+            assertEquals(Snapshot.Valid(saved),repo.read())
+        }
+    }
+
     @Test fun boundedDecoderHandlesShortReadsAndTheOriginalSizeLimit() = runBlocking {
         val config = QuickConfig(items = listOf(target))
         val base = ConfigSerializer.encode(config)

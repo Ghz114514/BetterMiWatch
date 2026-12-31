@@ -1,0 +1,51 @@
+package com.ghzzz.bmw.m
+import android.content.ComponentName
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[35])
+class ProjectionSelectionsTest {
+    private val signer="A".repeat(64)
+    private fun item(pkg:String,cls:String="$pkg.Main",hash:String=signer)=ProjectionSelections.Entry(ComponentName(pkg,cls),hash)
+    @Test fun deterministicBoundedEncodingAndEmpty(){
+        val a=item("app.demo.a");val b=item("app.demo.b")
+        val encoded=ProjectionSelections.encode(listOf(b,a))
+        assertNotNull(encoded)
+        assertEquals(listOf(a,b),ProjectionSelections.decode(encoded))
+        assertEquals(emptyList<ProjectionSelections.Entry>(),ProjectionSelections.decode(""))
+        val many=(0..55).map{item("app.demo.$it")}
+        assertEquals(56,ProjectionSelections.decode(ProjectionSelections.encode(many))!!.size)
+        assertEquals(17,ProjectionSelections.decode(ProjectionSelections.encode(many.take(17)))!!.size)
+        val over=(0..1300).map{item("app.demo.$it","app.demo.$it."+"X".repeat(210))}
+        assertNull(ProjectionSelections.encode(over))
+        assertNull(ProjectionSelections.decode("X".repeat(ProjectionSelections.MAX_CHARS+1)))
+    }
+    @Test fun wristBackCanBeEvaluatedButCannotBypassNormalIdentity(){
+        val entry=item("dev.round.wristback")
+        assertTrue(ProjectionConfig.packageAllowed(entry.component().packageName))
+        assertNotNull(ProjectionSelections.encode(listOf(entry)))
+        val pm=RuntimeEnvironment.getApplication().packageManager
+        assertFalse(ProjectionConfig.verify(pm,listOf(entry)))
+        assertNull(ProjectionConfig.launch(pm,entry))
+        assertFalse(ProjectionConfig.packageAllowed("moe.shizuku.privileged.api"))
+        assertFalse(ProjectionConfig.packageAllowed("rikka.appops"))
+    }
+    @Test fun rejectsDuplicatesMalformedProtectedAndUnknownSigner(){
+        val a=item("app.demo.a")
+        assertNull(ProjectionSelections.encode(listOf(a,a)))
+        assertNull(ProjectionSelections.encode(listOf(a,item("app.demo.a","app.demo.a.Other"))))
+        assertNull(ProjectionSelections.encode(listOf(item("com.xiaomi.miwear.home"))))
+        assertNull(ProjectionSelections.encode(listOf(item("com.ghzzz.bmw.ql"))))
+        assertNull(ProjectionSelections.encode(listOf(item("app.demo.a",hash="bad"))))
+        assertNull(ProjectionSelections.decode("app.demo.a/.Main|$signer"))
+        assertNull(ProjectionSelections.decode(ProjectionSelections.encode(listOf(a))+"\n"))
+        val pm=RuntimeEnvironment.getApplication().packageManager
+        assertFalse(ProjectionConfig.verify(pm,listOf(a)))
+        assertNull(ProjectionConfig.launch(pm,a))
+    }
+}

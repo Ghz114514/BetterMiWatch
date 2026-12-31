@@ -2,224 +2,256 @@ package com.ghzzz.bmw.nativeprefs;
 
 import android.app.Activity;
 import android.app.ActivityOptions;
-import android.content.ComponentName;
+import android.app.Application;
 import android.content.Context;
-import android.content.Intent;
-import android.content.pm.ActivityInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Handler;
 import android.os.Looper;
-import android.os.Parcel;
-import android.os.ResultReceiver;
 
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
-import java.util.Objects;
+import java.util.ArrayList;
+import java.util.Iterator;
 
-/** Lives only as long as the current screen. No hooks into general Activity or Preference methods. */
-public final class NativeRows {
+/** Public host Preference ABI, resolved once per eligible loader. No resources from the module. */
+public final class NativeRows implements Application.ActivityLifecycleCallbacks {
     public abstract static class Profile {
-        final String home, manager, preference, row, toggle, permission;
-        protected Profile(String home, String manager, String preference, String row, String toggle, String permission) {
+        final String home, manager, preference, row, permission;
+        // Keep the six-argument constructor for the separate 0.3.7 coexistence fixture.
+        protected Profile(String home, String manager, String preference, String row, String unused, String permission) {
             this.home = home; this.manager = manager; this.preference = preference;
-            this.row = row; this.toggle = toggle; this.permission = permission;
+            this.row = row; this.permission = permission;
         }
         public abstract boolean trusted(Activity a) throws Exception;
     }
-    private static final String ROOT = "com.ghzzz.bmw.m.entry.v1";
+
+    static final String ROOT = "com.ghzzz.bmw.m.entry.v1";
+    static final class Contract {
+        final Profile profile;
+        final Class<?> page, listener;
+        final Method activity, screen, find, add, remove, key, title, summary, persistent, listen, click;
+        final Constructor<?> create;
+        final HomeDecoration decoration;
+        Contract(Class<?> page, Profile p) throws Exception {
+            profile = p; this.page = page;
+            ClassLoader loader = page.getClassLoader();
+            Class<?> pref = Class.forName(p.preference, false, loader);
+            Class<?> row = Class.forName(p.row, false, loader).asSubclass(pref);
+            listener = Class.forName(p.preference + "$OnPreferenceClickListener", false, loader);
+            if (!listener.isInterface() || Modifier.isAbstract(row.getModifiers())
+                    || !Modifier.isPublic(row.getModifiers())) throw new NoSuchMethodException();
+            create = row.getConstructor(Context.class);
+            activity = instance(page, "getActivity");
+            screen = instance(page, "getPreferenceScreen");
+            Class<?> group = screen.getReturnType();
+            if (!Activity.class.isAssignableFrom(activity.getReturnType()) || !pref.isAssignableFrom(group))
+                throw new NoSuchMethodException();
+            find = exact(group, "findPreference", pref, CharSequence.class);
+            add = exact(group, "addPreference", boolean.class, pref);
+            remove = exact(group, "removePreference", boolean.class, pref);
+            persistent = exact(pref, "setPersistent", void.class, boolean.class);
+            key = exact(pref, "setKey", void.class, String.class);
+            title = exact(pref, "setTitle", void.class, CharSequence.class);
+            summary = exact(pref, "setSummary", void.class, CharSequence.class);
+            listen = exact(pref, "setOnPreferenceClickListener", void.class, listener);
+            click = exact(listener, "onPreferenceClick", boolean.class, pref);
+            decoration = new HomeDecoration(pref, group);
+        }
+        static Method instance(Class<?> owner, String name, Class<?>... args) throws Exception {
+            Method method = owner.getMethod(name, args);
+            if (Modifier.isStatic(method.getModifiers())) throw new NoSuchMethodException(name);
+            return method;
+        }
+        static Method exact(Class<?> owner, String name, Class<?> result, Class<?>... args) throws Exception {
+            Method method = instance(owner, name, args);
+            if (method.getReturnType() != result) throw new NoSuchMethodException(name);
+            return method;
+        }
+    }
+
+    /** The process registry holds no strong reference to a screen or activity. */
+    static final class Pages {
+        private final Contract api;
+        private final ArrayList<WeakReference<NativeRows>> open = new ArrayList<>();
+        private boolean closed;
+        Pages(Contract api) { this.api = api; }
+
+        boolean created(Object page, boolean failed) {
+            if (closed || failed || page == null || page.getClass() != api.page
+                    || Build.VERSION.SDK_INT < 34 || Looper.myLooper() != Looper.getMainLooper())
+                return Trace.reject("skip-page");
+            String stage = "host-activity";
+            try {
+                Activity a = (Activity) api.activity.invoke(page);
+                if (a == null || a.isDestroyed() || a.isFinishing() || !a.getClass().getName().equals(api.profile.home))
+                    return Trace.reject(stage);
+                stage = "host-trust";
+                if (!api.profile.trusted(a)) return Trace.reject(stage);
+                if (api.profile.permission != null
+                        && a.checkSelfPermission(api.profile.permission) != PackageManager.PERMISSION_GRANTED)
+                    return Trace.reject("host-permission");
+                stage = "screen";
+                Object screen = api.screen.invoke(page);
+                if (screen == null) return Trace.reject(stage);
+                for (Iterator<WeakReference<NativeRows>> it = open.iterator(); it.hasNext();) {
+                    NativeRows prior = it.next().get();
+                    if (prior == null || prior.closed) { it.remove(); continue; }
+                    if (prior.screen == screen && prior.activity == a && prior.page == page) {
+                        // Settings may rebuild the list in place after creating preferences.
+                        if (prior.root != null && api.find.invoke(screen, ROOT) == prior.root) return false;
+                        return prior.refresh(true);
+                    }
+                    if (prior.activity == a) { prior.close(); it.remove(); }
+                }
+                if (api.find.invoke(screen, ROOT) != null) return Trace.reject("existing-key");
+                stage = "lifecycle";
+                NativeRows rows = new NativeRows(a, page, screen, api);
+                a.registerActivityLifecycleCallbacks(rows);
+                open.add(new WeakReference<>(rows));
+                return rows.refresh(true);
+            } catch (Throwable ignored) { return Trace.reject(stage); }
+        }
+
+        void close() {
+            closed = true;
+            for (WeakReference<NativeRows> ref : open) {
+                NativeRows rows = ref.get();
+                if (rows != null) rows.close();
+            }
+            open.clear();
+        }
+    }
+
+    /** Compatibility entry for the existing combined SDK fixture. */
+    public static boolean attach(Object page, Profile profile) {
+        try { return new Pages(new Contract(page.getClass(), profile)).created(page, false); }
+        catch (Throwable ignored) { return false; }
+    }
+
     private final Activity activity;
-    private final Object fragment, screen;
-    private final Profile profile;
-    private final ClassLoader loader;
-    private final Class<?> pref;
-    private final Method find, add, remove;
-    private Object root, quick, wrist;
-    private boolean currentQuick, currentWrist;
-    private int generation;
+    private final Object page, screen;
+    private final Contract api;
+    private Object root;
+    private int uid;
+    private long update;
+    private boolean closed, paused, launching;
 
-    private NativeRows(Activity a, Object f, Object s, Profile p) throws Exception {
-        activity = a; fragment = f; screen = s; profile = p;
-        loader = f.getClass().getClassLoader();
-        pref = type(p.preference);
-        find = s.getClass().getMethod("findPreference", CharSequence.class);
-        add = s.getClass().getMethod("addPreference", pref);
-        remove = s.getClass().getMethod("removePreference", pref);
+    private NativeRows(Activity a, Object page, Object screen, Contract api) {
+        activity = a; this.page = page; this.screen = screen; this.api = api;
     }
 
-    public static boolean attach(Object fragment, Profile p) {
+    private PackageInfo target(boolean justVerified) throws Exception {
+        Profile p = api.profile;
+        if (closed || activity.isDestroyed() || activity.isFinishing()
+                || api.activity.invoke(page) != activity || api.screen.invoke(page) != screen
+                || (!justVerified && (!p.trusted(activity) || (p.permission != null
+                && activity.checkSelfPermission(p.permission) != PackageManager.PERMISSION_GRANTED))))
+            throw new SecurityException();
+        return Bridge.manager(activity.getPackageManager(), p.manager, p.permission);
+    }
+
+    // 0.3.7 HomeRows append/detach, bound to the pre-checked contract.
+    private void append(Object row, String key) throws Exception {
+        if (api.find.invoke(screen, key) != null || !Boolean.TRUE.equals(api.add.invoke(screen, row))
+                || api.find.invoke(screen, key) != row) throw new IllegalStateException();
+    }
+
+    private void detach(Object row, String key) {
         try {
-            if (Build.VERSION.SDK_INT < 34 || Looper.myLooper() != Looper.getMainLooper()) return false;
-            Activity a = (Activity) fragment.getClass().getMethod("getActivity").invoke(fragment);
-            if (a == null || a.isFinishing() || a.isDestroyed() || !a.getClass().getName().equals(p.home)
-                    || !p.trusted(a)) return false;
-            Object screen = fragment.getClass().getMethod("getPreferenceScreen").invoke(fragment);
-            NativeRows rows = new NativeRows(a, fragment, screen, p);
-            if (rows.find.invoke(screen, ROOT) != null || !rows.managerReady()) return false;
-            return rows.install();
-        } catch (Throwable ignored) { return false; }
+            if (row != null && api.find.invoke(screen, key) == row) api.remove.invoke(screen, row);
+        } catch (Throwable ignored) { /* Never remove a foreign row. */ }
     }
 
-    private Class<?> type(String name) throws ClassNotFoundException {
-        return Class.forName(name, false, loader);
-    }
-
-    private boolean managerReady() throws Exception {
-        PackageInfo manager = Bridge.signed(activity.getPackageManager(), profile.manager, Bridge.SIGNER);
-        return manager.getLongVersionCode() == 5;
-    }
-
-    private boolean reviewReady() {
+    private boolean refresh(boolean justVerified) {
+        String stage = "manager-check";
         try {
-            if (profile.permission != null && activity.checkSelfPermission(profile.permission)
-                    != PackageManager.PERMISSION_GRANTED) return false;
-            ActivityInfo info = activity.getPackageManager().getActivityInfo(
-                    new ComponentName(profile.manager, Bridge.REVIEW), 0);
-            return info.exported && info.enabled && Objects.equals(profile.permission, info.permission);
-        } catch (Throwable ignored) { return false; }
-    }
-
-    private Object item(String cls, String key, String title, String summary) throws Exception {
-        Object row = type(cls).asSubclass(pref).getConstructor(Context.class).newInstance(activity);
-        pref.getMethod("setPersistent", boolean.class).invoke(row, false);
-        pref.getMethod("setKey", String.class).invoke(row, key);
-        pref.getMethod("setTitle", CharSequence.class).invoke(row, title);
-        summary(row, summary);
-        return row;
-    }
-
-    private void summary(Object row, String text) throws Exception {
-        pref.getMethod("setSummary", CharSequence.class).invoke(row, text);
-    }
-
-    private void listen(Object row, String id) throws Exception {
-        boolean click = Bridge.READ.equals(id);
-        String name = click ? "OnPreferenceClickListener" : "OnPreferenceChangeListener";
-        Class<?> listener = type(pref.getName() + "$" + name);
-        String callback = click ? "onPreferenceClick" : "onPreferenceChange";
-        Method target = click ? listener.getMethod(callback, pref) : listener.getMethod(callback, pref, Object.class);
-        if (target.getReturnType() != boolean.class) throw new NoSuchMethodException();
-        Object proxy = Proxy.newProxyInstance(loader, new Class<?>[] {listener}, (self, method, args) -> {
-            if (method.getName().equals("equals")) return self == args[0];
-            if (method.getName().equals("hashCode")) return System.identityHashCode(self);
-            if (method.getName().equals("toString")) return name;
-            if (target.equals(method) && args[0] == row) {
-                boolean old = Bridge.QUICK.equals(id) ? currentQuick : currentWrist;
-                if (click || Boolean.valueOf(!old).equals(args[1])) request(id, old);
-            }
-            return click; // No optimistic switch change. Only accept manager readback.
-        });
-        pref.getMethod("set" + name, listener).invoke(row, proxy);
-    }
-
-    private boolean install() throws Exception {
-        root = item(profile.row, ROOT, "BetterMiWatch", reviewReady() ? "查看管理器入口开关" : "打开独立管理器");
-        listen(root, Bridge.READ);
-        try {
-            if (Boolean.TRUE.equals(add.invoke(screen, root))) return true;
-        } catch (Throwable ignored) { }
-        detach(root);
-        return false;
-    }
-
-    private boolean live() throws Exception {
-        return !activity.isDestroyed() && !activity.isFinishing()
-                && fragment.getClass().getMethod("getActivity").invoke(fragment) == activity
-                && fragment.getClass().getMethod("getPreferenceScreen").invoke(fragment) == screen
-                && find.invoke(screen, ROOT) == root;
-    }
-
-    private void request(String id, boolean from) {
-        try {
-            if (!live() || !profile.trusted(activity) || !managerReady()) return;
-            int token = ++generation;
-            if (Build.VERSION.SDK_INT >= 34 && reviewReady()) {
-                try {
-                    Intent request = new Intent(Bridge.ACTION).setClassName(profile.manager, Bridge.REVIEW)
-                            .putExtra(Bridge.KEY, id).putExtra(Bridge.FROM, from)
-                            .putExtra(Bridge.REPLY, new Reply(this, token).transport());
-                    activity.startActivityForResult(request, 0x4b37,
-                            ActivityOptions.makeBasic().setShareIdentityEnabled(true).toBundle());
-                    return;
-                } catch (Throwable ignored) { }
-            }
-            standalone();
-        } catch (Throwable ignored) { /* Missing/untrusted package: never redirect elsewhere. */ }
-    }
-
-    private void standalone() {
-        try {
-            if (live() && managerReady()) activity.startActivity(new Intent()
-                    .setClassName(profile.manager, Bridge.MAIN));
-        } catch (Throwable ignored) { }
-    }
-
-    private static final class Reply extends ResultReceiver {
-        private final WeakReference<NativeRows> ref;
-        private final int token;
-        Reply(NativeRows rows, int generation) {
-            super(new Handler(Looper.getMainLooper()));
-            ref = new WeakReference<>(rows); token = generation;
-        }
-        // Cross the boundary with the framework Parcelable, never a host class name.
-        ResultReceiver transport() {
-            Parcel parcel = Parcel.obtain();
+            PackageInfo pi = target(justVerified);
+            stage = "find";
+            Object current = api.find.invoke(screen, ROOT);
+            if (root != null && root == current && uid == pi.applicationInfo.uid && update == pi.lastUpdateTime)
+                return false;
+            detach();
+            if (api.find.invoke(screen, ROOT) != null) return Trace.reject("existing-key");
+            stage = "row-create";
+            Object item = api.create.newInstance(activity);
+            api.persistent.invoke(item, false);
+            api.key.invoke(item, ROOT);
+            api.title.invoke(item, "BetterMiWatch");
+            // No subtitle. Keep the native title, decoration and click listener below.
+            boolean placed = api.decoration.place(screen, item);
+            Trace.note(placed ? "row-anchor" : "row-anchor-fallback");
             try {
-                writeToParcel(parcel, 0);
-                parcel.setDataPosition(0);
-                return ResultReceiver.CREATOR.createFromParcel(parcel);
-            } finally { parcel.recycle(); }
-        }
-        @Override protected void onReceiveResult(int code, Bundle data) {
-            NativeRows rows = ref.get();
-            ref.clear();
-            if (rows == null || code != Activity.RESULT_OK || data == null || token != rows.generation) return;
-            try {
-                if (!rows.live() || !rows.managerReady() || !rows.profile.trusted(rows.activity)) return;
-                boolean q = data.getBoolean(Bridge.QUICK), w = data.getBoolean(Bridge.WRIST);
-                if (q != data.getBoolean(Bridge.QUICK, true) || w != data.getBoolean(Bridge.WRIST, true)) return;
-                rows.display(q, w);
-            } catch (Throwable ignored) { }
-        }
+                if (pi.applicationInfo.icon != 0 && api.decoration.icon(item,
+                        activity.getPackageManager().getApplicationIcon(pi.applicationInfo))) Trace.note("row-logo");
+                else Trace.note("row-logo-fallback");
+            } catch (Throwable unavailable) { Trace.note("row-logo-fallback"); }
+            Object listener = Proxy.newProxyInstance(api.page.getClassLoader(), new Class<?>[]{api.listener},
+                    (self, method, args) -> {
+                        if (api.click.equals(method)) {
+                            if (args[0] == item && root == item) open();
+                            return true;
+                        }
+                        if ("equals".equals(method.getName())) return self == args[0];
+                        if ("hashCode".equals(method.getName())) return System.identityHashCode(self);
+                        return "BetterMiWatch";
+                    });
+            api.listen.invoke(item, listener);
+            uid = pi.applicationInfo.uid; update = pi.lastUpdateTime; root = item;
+            stage = "row-append";
+            append(item, ROOT);
+            Trace.note("row-added");
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
+            detach(); return Trace.reject("component-disabled-or-invisible");
+        } catch (SecurityException e) {
+            detach(); return Trace.reject("manager-trust-or-stale");
+        } catch (Throwable ignored) { detach(); return Trace.reject(stage); }
     }
 
-    private Object toggle(String id, String title, boolean value) throws Exception {
-        Object row = item(profile.toggle, ROOT + "." + id, title, "仅影响管理器");
-        listen(row, id);
-        check(row, value);
-        return row;
-    }
-
-    private static void check(Object row, boolean value) throws Exception {
-        row.getClass().getMethod("setChecked", boolean.class).invoke(row, value);
-    }
-
-    private void display(boolean q, boolean w) {
+    private void open() {
+        if (Build.VERSION.SDK_INT < 34 || paused || launching || closed || !activity.hasWindowFocus()) return;
         try {
-            currentQuick = q; currentWrist = w;
-            if (quick == null) {
-                if (find.invoke(screen, ROOT + "." + Bridge.QUICK) != null
-                        || find.invoke(screen, ROOT + "." + Bridge.WRIST) != null) return;
-                quick = toggle(Bridge.QUICK, "快捷启动入口", q);
-                wrist = toggle(Bridge.WRIST, "腕返入口", w);
-                if (!Boolean.TRUE.equals(add.invoke(screen, quick)) || !Boolean.TRUE.equals(add.invoke(screen, wrist)))
-                    throw new IllegalStateException();
-            } else {
-                check(quick, q); check(wrist, w);
+            PackageInfo pi = target(false);
+            if (api.find.invoke(screen, ROOT) != root || uid != pi.applicationInfo.uid || update != pi.lastUpdateTime) {
+                refresh(false);
+                return;
             }
-            summary(root, "刷新或打开管理器");
-        } catch (Throwable failed) {
-            detach(wrist); detach(quick); wrist = quick = null;
-            standalone();
-        }
+            launching = true;
+            activity.startActivityForResult(Bridge.open(api.profile.manager), 0x4b37,
+                    ActivityOptions.makeBasic().setShareIdentityEnabled(true).toBundle());
+            Trace.note("open-sent");
+        } catch (Throwable ignored) { Trace.note("open-error"); launching = false; detach(); }
     }
 
-    private void detach(Object row) {
-        try {
-            if (row != null) remove.invoke(screen, row);
-        } catch (Throwable ignored) { }
+    private void detach() {
+        Object old = root;
+        root = null;
+        if (old == null) return;
+        try { api.listen.invoke(old, new Object[] {null}); } catch (Throwable ignored) {}
+        detach(old, ROOT);
     }
+
+    private void close() {
+        closed = true;
+        detach();
+        try { activity.unregisterActivityLifecycleCallbacks(this); } catch (Throwable ignored) {}
+    }
+
+    @Override public void onActivityPaused(Activity a) { paused = true; }
+    @Override public void onActivityResumed(Activity a) {
+        if (paused && !closed) {
+            paused = false; launching = false;
+            refresh(false);
+        }
+    }
+    @Override public void onActivityDestroyed(Activity a) { close(); }
+    @Override public void onActivityCreated(Activity a, Bundle b) {}
+    @Override public void onActivityStarted(Activity a) {}
+    @Override public void onActivityStopped(Activity a) {}
+    @Override public void onActivitySaveInstanceState(Activity a, Bundle b) {}
 }

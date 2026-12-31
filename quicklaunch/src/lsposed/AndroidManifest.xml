@@ -1,10 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <queries><package android:name="com.xiaomi.miwear.settings"/></queries>
     <application>
-        <meta-data android:name="xposedmodule" android:value="true"/>
-        <meta-data android:name="xposedminversion" android:value="82"/>
-        <meta-data android:name="xposeddescription" android:value="快捷启动 · 仅在小米设置首页显示快启选项"/>
-        <meta-data android:name="xposedscope" android:value="com.xiaomi.miwear.settings"/>
+        <!-- Modern API 102 registration lives in META-INF/xposed; scope is only Settings. -->
         <!-- The host must already have this permission. Quick Launch does not request it. -->
         <activity android:name=".QuickReviewActivity"
             android:theme="@style/Theme.Quick.Settings"

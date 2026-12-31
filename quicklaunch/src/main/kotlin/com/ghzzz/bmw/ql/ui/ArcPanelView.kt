@@ -27,7 +27,8 @@ class ArcPanelView(
     val tray: Tray,
     val state: PanelSession,
     private val settings: QuickConfig,
-    private val host: Host
+    private val host: Host,
+    private val allowLongPress: Boolean = settings.panelLongPress
 ) : FrameLayout(context) {
     interface Host {
         fun firstFrame()
@@ -81,7 +82,7 @@ class ArcPanelView(
     private fun toDialX(px: Float) = (px - width * .5f) / scale + 240f - renderedX
     private fun toDialY(py: Float) = (py - height * .5f) / scale + 240f - renderedY
     private val longBlank = Runnable {
-        if (tracked != -1 && !moved && !inGlass && state.active) {
+        if (allowLongPress && tracked != -1 && !moved && !inGlass && state.active) {
             tracked = -1
             host.openSettings()
         }
@@ -239,7 +240,7 @@ class ArcPanelView(
                         pressedIndex = downId
                         pressTo(1f)
                     }
-                } else postDelayed(longBlank, ViewConfiguration.getLongPressTimeout().toLong())
+                } else if (allowLongPress) postDelayed(longBlank, ViewConfiguration.getLongPressTimeout().toLong())
                 host.updateTimer()
             }
             MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
@@ -377,7 +378,7 @@ class ArcPanelView(
             node.isSelected = item?.id == state.selected
             node.isClickable = true
             node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK)
-            node.addAction(AccessibilityNodeInfoCompat.ACTION_LONG_CLICK)
+            if (allowLongPress) node.addAction(AccessibilityNodeInfoCompat.ACTION_LONG_CLICK)
             node.addAction(AccessibilityNodeInfoCompat.ACTION_DISMISS)
             if (tray.faces.size > 1) {
                 node.isScrollable = true
@@ -405,7 +406,10 @@ class ArcPanelView(
                     sendEventForVirtualView(id, AccessibilityEvent.TYPE_VIEW_CLICKED)
                     pick(id, state.epoch)
                 }
-                AccessibilityNodeInfoCompat.ACTION_LONG_CLICK -> host.openSettings()
+                AccessibilityNodeInfoCompat.ACTION_LONG_CLICK -> {
+                    if (!allowLongPress) return false
+                    host.openSettings()
+                }
                 AccessibilityNodeInfoCompat.ACTION_DISMISS -> host.cancel()
                 AccessibilityNodeInfoCompat.ACTION_SCROLL_FORWARD -> step(1)
                 AccessibilityNodeInfoCompat.ACTION_SCROLL_BACKWARD -> step(-1)

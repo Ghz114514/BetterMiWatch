@@ -81,6 +81,33 @@ class WatchFlowTest {
         return component
     }
 
+    @Suppress("DEPRECATION")
+    private fun installManager(signed: Boolean = true, granted: Boolean = true, active: Boolean = true) {
+        val p = ManagerAccess.PKG
+        val label = "$p.ManagerActivity"
+        val cert = Signature(byteArrayOf(7, 33, 9))
+        val self = app.packageManager.getPackageInfo(app.packageName,
+            PackageManager.GET_SIGNATURES or PackageManager.GET_ACTIVITIES or PackageManager.GET_PERMISSIONS or PackageManager.GET_META_DATA)
+        self.signatures = arrayOf(cert)
+        pm.installPackage(self)
+        val application = ApplicationInfo().apply {
+            packageName = p; processName = p; enabled = active; uid = 14200
+        }
+        val main = ActivityInfo().apply {
+            applicationInfo = application; packageName = p; processName = p; name = label
+            enabled = true; exported = true
+        }
+        pm.installPackage(PackageInfo().apply {
+            packageName = p; applicationInfo = application
+            signatures = arrayOf(if (signed) cert else Signature(byteArrayOf(99)))
+            requestedPermissions = if (granted) arrayOf(app.packageName + ".permission.OPEN_SETTINGS") else emptyArray()
+            requestedPermissionsFlags = if (granted) intArrayOf(PackageInfo.REQUESTED_PERMISSION_GRANTED) else intArrayOf()
+        })
+        pm.addOrUpdateActivity(main)
+        pm.addIntentFilterForActivity(ComponentName(p,label),
+            IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
+    }
+
     private fun seed() {
         repeat(4) { install(it) }
         appList = app.apps.all().map { it.target }.filter { it.packageName.startsWith("test.") }.sortedBy { it.component }
@@ -567,6 +594,75 @@ class WatchFlowTest {
         touch(v,MotionEvent.ACTION_UP,240f,180f)
         assertEquals(QuickLaunchSettingsActivity::class.java.name,shadowOf(a).nextStartedActivity?.component?.className)
         assertNull(shadowOf(a).nextStartedActivity)
+    }
+
+    @Test fun settingsLongPressToggleNeedsAuthorizedManagerAndAffectsLivePanel() {
+        installManager()
+        assertTrue(ManagerAccess.available(app))
+        seed()
+        val editor = settingsController()
+        val page = editor.get()
+        click(page, "操作设置")
+        val before = settingsMenu(page)
+        click(page, "面板长按进入设置")
+        until("long-press preference saved") { content(page).getChildAt(0) !== before && !saved().panelLongPress }
+        click(page,"返回")
+        click(page,"完成")
+        editor.pause().stop()
+        val a = panel().get()
+        val v = content(a).getChildAt(0)
+        touch(v,MotionEvent.ACTION_DOWN,240f,180f)
+        clock.idleFor(ViewConfiguration.getLongPressTimeout()+20L,TimeUnit.MILLISECONDS)
+        assertNull(shadowOf(a).nextStartedActivity)
+        touch(v,MotionEvent.ACTION_UP,240f,180f)
+        assertNull(shadowOf(a).nextStartedActivity)
+        until("blank dismissal") { a.isFinishing }
+        assertFalse(saved().panelLongPress)
+        val second = panel().get()
+        assertTrue(turn(second,-1f))
+        // Default direction (not reversed) advances from the first to the second target.
+        assertEquals(appList[1].component,app.current?.machine?.selected)
+        second.cancel()
+        until("second panel dismissed") { second.isFinishing }
+        val restoredEditor = settingsController()
+        val restoredPage = restoredEditor.get()
+        click(restoredPage,"操作设置")
+        val old = settingsMenu(restoredPage)
+        click(restoredPage,"面板长按进入设置")
+        until("long-press restored") { content(restoredPage).getChildAt(0) !== old && saved().panelLongPress }
+    }
+
+    @Test fun longPressTemporarilyRecoversIfManagerDisappearsWithoutRewritingPreference() {
+        assertFalse(ManagerAccess.available(app))
+        seed()
+        runBlocking { app.preferences.updateSettings(saved()) { it.copy(panelLongPress = false) } }
+        val a = panel().get()
+        val v = content(a).getChildAt(0)
+        touch(v,MotionEvent.ACTION_DOWN,240f,180f)
+        clock.idleFor(ViewConfiguration.getLongPressTimeout()+20L,TimeUnit.MILLISECONDS)
+        touch(v,MotionEvent.ACTION_UP,240f,180f)
+        assertEquals(QuickLaunchSettingsActivity::class.java.name,shadowOf(a).nextStartedActivity?.component?.className)
+        assertFalse(saved().panelLongPress)
+    }
+
+    @Test fun emptyPanelExplicitSetupRemainsReachableWhenLongPressOff() {
+        installManager()
+        assertTrue(ManagerAccess.available(app))
+        runBlocking { app.preferences.update(0) { it.copy(panelLongPress = false) } }
+        val a = panel(Phase.EMPTY).get()
+        click(a,"添加应用")
+        assertEquals(QuickLaunchSettingsActivity::class.java.name,shadowOf(a).nextStartedActivity?.component?.className)
+    }
+
+    @Test fun managerPresenceAloneCannotAuthorizeLongPressOptOut() {
+        installManager(signed=false)
+        assertFalse(ManagerAccess.available(app))
+        installManager(granted=false)
+        assertFalse(ManagerAccess.available(app))
+        installManager(active=false)
+        assertFalse(ManagerAccess.available(app))
+        installManager()
+        assertTrue(ManagerAccess.available(app))
     }
 
     // Pin both Android's animator setting and Robolectric's vsync. Automatic vsync drains

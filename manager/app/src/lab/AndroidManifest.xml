@@ -1,0 +1,19 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries><package android:name="com.ghzzz.bmw.hostfixture"/></queries>
+    <application android:testOnly="true" android:label="Manager Lab" xmlns:tools="http://schemas.android.com/tools" tools:replace="android:label">
+        <activity android:name=".ManagerActivity" android:exported="true" android:taskAffinity="${applicationId}">
+            <intent-filter tools:node="removeAll" />
+        </activity>
+        <activity-alias android:name=".SettingsLauncher" android:targetActivity=".ManagerActivity"
+            android:exported="true" android:enabled="true" android:icon="@drawable/ic_manager" android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity android:name=".SettingsEntryActivity" android:exported="true"
+            android:excludeFromRecents="true" android:noHistory="true">
+            <meta-data android:name="bmw.settingsEntry" android:value="2"/>
+        </activity>
+    </application>
+</manifest>

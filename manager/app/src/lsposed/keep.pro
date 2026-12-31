@@ -1,0 +1,2 @@
+-keep class com.ghzzz.bmw.nativeprefs.SettingsHook { *; }
+-keep class com.ghzzz.bmw.nativeprefs.SettingsHook$* { *; }

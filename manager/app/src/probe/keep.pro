@@ -1,0 +1,2 @@
+-keep class com.ghzzz.bmw.probe.HomeProbe { *; }
+-keep class com.ghzzz.bmw.probe.HomeProbe$* { *; }

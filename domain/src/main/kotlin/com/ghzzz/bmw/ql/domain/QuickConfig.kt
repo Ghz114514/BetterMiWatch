@@ -33,6 +33,7 @@ data class QuickConfig(
     val material: Glass = Glass.NORMAL,
     val confirmMode: ConfirmMode = ConfirmMode.AUTO,
     val lastSelected: String? = null,
+    val panelLongPress: Boolean = true,
 ) {
     init {
         require(revision >= 0 && items.size <= LIMIT && idleMs in IDLE_VALUES)

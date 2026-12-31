@@ -1,59 +1,42 @@
-# BetterMiWatch 快捷启动 0.3.8
+# BetterMiWatch
 
-快启 0.3.7 的下键兼容性修复，版本码 12，包名 `com.ghzzz.bmw.ql`。托盘、玻璃、设置和配置格式沿用 0.3.7。普通 A 对应 probeBeta，点按版 Q 对应 standaloneBeta。可选的 probeLsposed 和 standaloneLsposed 仅额外包含上一版的独立设置接入。每块表安装一种即可。
+面向圆屏 Android 手表的独立优化项目，目前由 **BetterMiWatch 管理器** 统一进入各项功能，快捷启动器仍可独立使用。面向小米 Watch 5 的原生设置接入和桌面过滤属于实验性适配，不代表设备厂商的支持或授权。
 
-[下载 0.3.8 测试版](https://github.com/Ghz114514/BetterMiWatch/releases/tag/v0.3.8-beta) · [上一公开版 0.3.4](https://github.com/Ghz114514/BetterMiWatch/releases/tag/v0.3.4-beta) · [反馈问题](https://github.com/Ghz114514/BetterMiWatch/issues) · [第三方组件](THIRD_PARTY_NOTICES.md)
+> **当前源码状态：** 管理器 0.1.21-experimental（版本码 10）、快捷启动 0.3.9（版本码 13）。实验源码不是正式稳定版；本次整理不发布未经实表验收的新 APK。最近已公开的快启安装包仍为 [0.3.8-beta](https://github.com/Ghz114514/BetterMiWatch/releases/tag/v0.3.8-beta)，原有 release/tag 保留。
 
-为圆屏 Android 手表设计的快捷启动器。把下键的单击动作绑定到「快捷启动」，打开右下角的弧形托盘，转动表冠选应用。
+## 模块
 
-| 安装包 | 用途 |
+| 目录 | 用途及当前状态 |
 | --- | --- |
-| 普通 A | 本次小米 Watch 5 eSIM 202 实测通过版本，支持通过验证的下键二次确认 |
-| 普通 Q | 通用触控版，点按确认，不依赖专用按键验证 |
-| A / Q LSPosed | 可选独立系统设置接入；本次未实机验证该接入，不需要时不要安装 |
+| [`manager/`](manager/README.md) | 主管理器：系统设置入口、统一桌面显示过滤、多选隐藏、本地管理、作用域重载、BakaSU/WearDirtyFrag 快捷入口及固件下载/只读预检。隐藏功能为默认关闭的实验功能。 |
+| [`quicklaunch/`](quicklaunch/README.md) | 独立快启：表冠选择/弧形托盘、普通 A/Q 及可选 LSPosed 接入；0.3.9 增加面板长按开关和 API102 接入。 |
+| `domain/` | 快启共用的纯 Kotlin 配置和流程。 |
+| `qlhost/`、`manager/fixture/`、`manager/hostfixture/` | 本项目自有 SDK 模拟宿主及测试夹具，不是设备厂商的应用。 |
+| [`manager/docs/`](manager/docs/ARCHITECTURE.md) | 实验功能架构、安全边界、构建与验收。 |
 
-同名 APK 只选一种。已有统一管理器时优先普通 A / Q，避免重复设置入口。所有包名与发行签名一致，覆盖安装保留配置。回退到 0.3.7 请用同渠道、版本码 12 的回退包；不需要卸载。
+腕返由 [@valorubk](https://github.com/valorubk/WristBack) 独立维护；本项目只提供现有已安装应用的入口，不捆绑或修改其代码。未完成的融合设备中心、自动亮度恢复和 5 GHz Wi-Fi 启用，不作为可用功能发布。
 
-## 使用说明
+## 构建与验收
 
-1. 安装后进入「快捷启动」，添加应用（最多 12 项）。
-2. 在系统按键设置中将下键的单击动作绑定到「快捷启动」；亮屏并解锁后按一下下键。
-3. 转动表冠或沿弧滑动，选择应用；点按任意可见图标打开。普通 A 在通过来源、映射及前台会话校验时还可在选中状态稳定后，再按一次下键确认。
-4. 点空白处、返回或等待超时收起。长按面板空白处进入设置，调整图标顺序、首选策略、材质和操作方式。
+使用 JDK 21、Android SDK 35、Gradle Wrapper 8.9、Android Gradle Plugin 8.7.2、Kotlin 2.1.21（目标 Java 17）。源码和自有资源已提供；第三方公开依赖由 Gradle 安装。先设置 `JAVA_HOME` 与 `ANDROID_HOME`；首次解析依赖需要网络。详细说明见 [BUILD.md](docs/BUILD.md)。
 
-快捷启动可能因设备的按键策略、平台签名和权限不同而降级为点按模式；异常时请使用 Q 版或回退包。A 版不会拦截系统双击、长按、锁屏的安全边界。基础功能不需要联网、无障碍或常驻服务。
+管理器是独立 Gradle 子工程，避免与快启的构建变体互相覆盖：
 
-## 本次修复
+```powershell
+.\manager\Prepare-Native.ps1
+.\gradlew.bat -p manager :contract:test :app:testDebugUnitTest :app:assembleBeta :app:lintBeta
+.\gradlew.bat :domain:test :quicklaunch:testStandaloneDebugUnitTest :quicklaunch:testProbeDebugUnitTest
+```
 
-在小米 Watch 5 eSIM（grasslte，API 35）上，196 与 202 的预装桌面版本码分别是 601003 和 601008。旧版精确比较 601003 会拒绝后者。现在使用当前桌面的系统身份、启用状态、平台签名、权限归属与授予状态。全名和系统修复时写入的短名须严格指向 QuickEntryActivity，另核对单击包名。保留系统强制的入口签名权限、投递字段校验、会话和回焦规则、稳定选中、锁屏及提交前复核。Q 始终点按确认。未新增系统权限或静默服务。
+可选 API102 接入与桌面实验包需分别准备原编译接口和固定 SHA 的自有 Root helper。公库不附签名密钥、原厂系统包、API JAR、生成的 Root 二进制、设备数据或实机日志。完整命令与签名限制见构建文档。
 
-PowerKeyCompatibilityTest 只在本地模拟已安装的包、权限和映射。配合 GateAndCacheTest、WatchFlowTest、PanelSessionTest 检查输入、生命周期、二次确认和失败关闭。没有在设备上添加系统身份、伪造按键来源或授权。196/202 的发送路径由用户本地系统镜像离线核验，用户于 2026-12-31 在 OS4.0.202.0.VOFAECNXM 实表覆盖安装普通 A 后确认下键问题已修复；其他设备、固件和独立 LSPosed 接入不在这次实测范围。本次 242 项自动化测试通过，模拟器 14 次覆盖安装保留配置；离线验证不能替代实体按键测试。
+## 安全与反馈
 
-## 本地构建
+- 管理器设置入口、快启授权路径、隐藏配置及重载均按运行时身份、权限、组件与能力检测；校验失败不强行执行。离线测试不足以证明不同固件的行为一致。
+- 桌面过滤不禁用应用组件、不伪造安装包事件、不改变真实应用安装/启动状态，也不写 Android 原生排序或 VELA/CPC 隐藏标记。过滤期间禁止原生桌面排序编辑/卸载入口；恢复完整列表并重载后再编辑。详见 [桌面过滤安全边界](manager/docs/DESKTOP_PROJECTION.md)。
+- Root 重载是可选的精确主进程重载，需显式确认和 Root 授权；不会按 UID 杀进程或强停系统包。未知条件拒绝而非回退到粗暴命令。
+- 固件工具仅下载与只读解析 OTA 元数据，不提交 OTA、不切换槽位、不重启系统；没有 5 GHz 虚假开关。
 
-使用 JDK 21、Gradle 8.9、Android SDK 35、PowerShell 7。设置 JAVA_HOME 和 ANDROID_HOME。验包脚本使用 Build Tools 34.0.0 和 36.0.0。首次准备环境需要具备 Gradle、Maven 和 Robolectric 依赖。本地交付时所有依赖已缓存。
+[Issues](https://github.com/Ghz114514/BetterMiWatch/issues) · [历史快启技术记录](TECHNICAL.md) · [第三方组件与许可](THIRD_PARTY_NOTICES.md) · [Apache License 2.0](LICENSE)
 
-~~~powershell
-.\gradlew.bat --no-parallel :domain:test :quicklaunch:testStandaloneDebugUnitTest :quicklaunch:testProbeDebugUnitTest
-.\gradlew.bat --no-parallel :quicklaunch:assembleStandaloneBeta :quicklaunch:assembleProbeBeta :quicklaunch:lintStandaloneBeta :quicklaunch:lintProbeBeta
-.\Verify-Beta.ps1
-~~~
-
-可选模块另外使用原版 Xposed API 82 的编译接口。请将已核实来源的编译依赖放在工程下 `.buildenv/native014/api-82.jar`，SHA-256 必须为 `F48C635F1C7469FDEC0E00AD2EA0B7A6B2F5B55065784A35B7CA3A84615E8E25`。该依赖仅编译时使用，源码包和 Android 安装包中均不包含它。
-
-~~~powershell
-.\gradlew.bat --no-parallel :quicklaunch:assembleStandaloneLsposed :quicklaunch:assembleProbeLsposed :quicklaunch:lintStandaloneLsposed :quicklaunch:lintProbeLsposed
-.\Verify-Beta.ps1 -Lsposed
-~~~
-
-构建产物在 quicklaunch/build/outputs/apk。源码包不含私钥。本地测试用调试证书，覆盖已交付安装包和跨应用设置调用需要原证书。需要保留配置回退时，使用随附的同渠道 0.3.7（版本码 12）回退包，它由上次已交付源码只修改 versionCode 后签名。
-
-## 历史测试材料
-
-quicklaunch/NATIVE_SETTINGS.md 记录 0.3.7 当时的独立设置接入。文中旧版的桌面版本判断、版本码和回退方法仅适用于当时的版本。0.3.8 使用上面的下键条件。
-
-源码归档保留上次发布的 qlhost 和它引用的三份管理器测试依赖，仍对应 0.3.7 的设置实验。它们不参与本次四个快启 APK 构建，不用于本次下键验证。没有绑定其他项目的工作副本、实机日志或固件文件。
-
-## 许可
-
-原创代码采用 [Apache License 2.0](LICENSE)，第三方声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。本项目为独立开发，与设备厂商无隶属关系。旧版本技术说明见 [历史技术记录](TECHNICAL.md)。
+本项目仅发布自有代码和资源，不包括设备厂商系统软件或未经许可的第三方实现。

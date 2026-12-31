@@ -65,4 +65,6 @@ LICENSE file.
 
 ## 可选系统设置接入
 
-[Xposed API 82](https://api.xposed.info/) 仅用作可选模块的编译接口。本源码包未附该依赖，应用中不包含框架实现。SDK 测试宿主只使用 Android 平台组件和本项目自有绑定代码。
+[libxposed API](https://github.com/libxposed/api) `io.github.libxposed:api:102.0.0`（Apache-2.0）仅用作可选模块编译接口，构建时通过公开 Maven Central 另行获取、摘要校验，本仓库不附其 AAR 或 JAR，任何 APK 均不包含该框架实现。[旧 Xposed API 82](https://api.xposed.info/) 仅适用于历史版本。SDK 测试宿主属于本项目自有测试代码，不包含原厂实现。
+
+Root helper 由本项目 C 源使用官方 Android NDK r27d 单独构建并校验；NDK 由用户单独取得并遵循其官方工具许可。设备厂商固件、系统 APK 与第三方腕返应用均不随本仓库分发。

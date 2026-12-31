@@ -1,0 +1,36 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-feature android:name="android.hardware.type.watch" android:required="true" />
+    <uses-feature android:name="android.hardware.wifi" android:required="false" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES"
+        android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="com.ghzzz.bmw.ql.permission.OPEN_SETTINGS" />
+    <queries>
+        <package android:name="com.ghzzz.bmw.ql" />
+        <package android:name="com.xiaomi.miwear.settings" />
+        <package android:name="com.resukisu.resukisu" />
+        <package android:name="cc.star0.wear.dirtyfrag" />
+        <package android:name="dev.round.wristback" />
+    </queries>
+    <application
+        android:icon="@drawable/ic_manager"
+        android:label="@string/app_name"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/extraction_rules"
+        android:enableOnBackInvokedCallback="true"
+        android:theme="@style/ManagerTheme">
+        <meta-data android:name="com.google.android.wearable.standalone" android:value="true" />
+        <activity android:name=".WifiActivity" android:exported="false" android:taskAffinity="${applicationId}"/>
+        <activity android:name=".OtaActivity" android:exported="false" android:launchMode="singleTop"/>
+        <activity android:name=".ManagerActivity" android:exported="true"
+            android:taskAffinity="${applicationId}" android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

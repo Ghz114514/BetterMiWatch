@@ -48,6 +48,7 @@ internal object ConfigSerializer : Serializer<Snapshot> {
             put("idleMs", c.idleMs)
             put("material", c.material.name)
             put("confirmMode", c.confirmMode.name)
+            put("panelLongPress", c.panelLongPress)
         }.toString().toByteArray(Charsets.UTF_8)
     }
 
@@ -72,7 +73,8 @@ internal object ConfigSerializer : Serializer<Snapshot> {
                 StartPolicy.valueOf(root.getString("startPolicy")), nullable("preferred"), nullable("lastLaunched"),
                 root.getBoolean("crownReversed"), root.getBoolean("haptics"), root.getLong("idleMs"),
                 Glass.valueOf(root.getString("material")), ConfirmMode.valueOf(root.getString("confirmMode")),
-                lastSelected = if (root.has("lastSelected")) nullable("lastSelected") else null
+                lastSelected = if (root.has("lastSelected")) nullable("lastSelected") else null,
+                panelLongPress = if (root.has("panelLongPress")) root.getBoolean("panelLongPress") else true
             ))
         }
     } catch (_: Exception) {

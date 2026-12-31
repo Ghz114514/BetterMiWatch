@@ -42,7 +42,7 @@ class QuickLaunchSettingsActivity : WatchActivity() {
                 intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
             val pkg = intent.data?.schemeSpecificPart
             if (valid && !needsPicker && !saving.get() && loading?.isActive != true &&
-                pkg != null && cfg.items.none { it.packageName == pkg }) return
+                pkg != null && pkg != ManagerAccess.PKG && cfg.items.none { it.packageName == pkg }) return
             services.art.trim()
             reload()
         }
@@ -178,7 +178,14 @@ class QuickLaunchSettingsActivity : WatchActivity() {
         val original = route
         val base = cfg
         loading?.cancel()
-        val operation = services.disk.async { runCatching { services.preferences.updateSettings(base, change) } }
+        val operation = services.disk.async { runCatching {
+            services.preferences.updateSettings(base) { latest ->
+                val next = change(latest)
+                if (latest.panelLongPress && !next.panelLongPress && !ManagerAccess.available(services))
+                    throw java.io.IOException("需保留可用的设置入口")
+                next
+            }
+        } }
         ui.launch {
             val updated = operation.await().getOrNull()
             saving.set(false)
@@ -241,7 +248,7 @@ class QuickLaunchSettingsActivity : WatchActivity() {
                     if (!cfg.enabled) note("关闭后，启动入口会打开设置")
                     if (cfg.items.isEmpty()) row("添加应用", "最多 ${QuickConfig.LIMIT} 个") { push(Page.PICK) }
                     else row("管理应用", "${usable.size} 个可用 · 共 ${cfg.items.size} 个") { push(Page.ORDER) }
-                    if (showHint && usable.isNotEmpty()) note("点图标打开应用\n长按面板空白回到设置")
+                    if (showHint && usable.isNotEmpty()) note(if (cfg.panelLongPress) "点图标打开应用\n长按面板空白回到设置" else "点图标打开应用\n请从管理器打开设置")
                     row("操作设置", "首选、表冠与超时") { push(Page.ACTIONS) }
                     row("柔光玻璃", materialTitle(cfg.material)) { push(Page.APPEARANCE) }
                     if (usable.isNotEmpty()) preview = preview()
@@ -306,7 +313,7 @@ class QuickLaunchSettingsActivity : WatchActivity() {
                         button("从快启移除", danger = true) { save(true) { it.remove(id) } }
                     }
                 }
-                Page.ACTIONS -> controls(cfg, BuildConfig.PROBE && LauncherGate.matchesVersion()) { save(change = it) }
+                Page.ACTIONS -> controls(cfg, BuildConfig.PROBE && LauncherGate.matchesVersion(), ManagerAccess.available(this@QuickLaunchSettingsActivity)) { save(change = it) }
                 Page.APPEARANCE -> {
                     header("柔光玻璃")
                     if (usable.isNotEmpty()) preview = preview()
@@ -316,7 +323,7 @@ class QuickLaunchSettingsActivity : WatchActivity() {
                         }
                     }
                 }
-                Page.HELP -> help(getString(R.string.app_name), BuildConfig.VERSION_NAME)
+                Page.HELP -> help(getString(R.string.app_name), BuildConfig.VERSION_NAME, cfg.panelLongPress)
                 Page.TRACE -> {
                     val trace = if (BuildConfig.PROBE) services.traceLines() else emptyList()
                     header("入口诊断")

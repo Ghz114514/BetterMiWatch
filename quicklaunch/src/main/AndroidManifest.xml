@@ -2,6 +2,7 @@
     <uses-feature android:name="android.hardware.type.watch" android:required="true"/>
     <permission android:name="${applicationId}.permission.OPEN_SETTINGS" android:protectionLevel="signature"/>
     <queries>
+        <package android:name="com.ghzzz.bmw.m"/>
         <intent>
             <action android:name="android.intent.action.MAIN"/>
             <category android:name="android.intent.category.LAUNCHER"/>
