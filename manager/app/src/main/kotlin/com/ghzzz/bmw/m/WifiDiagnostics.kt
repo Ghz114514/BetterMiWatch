@@ -21,21 +21,25 @@ internal inline fun <T> Reading<T>.display(format: (T) -> String) = when (this) 
 }
 
 internal enum class Radio { ON, OFF, CHANGING, UNKNOWN }
+internal enum class WifiBand(val band: Int, val frequencies: IntRange) {
+    CONTROL_24(1, 2412..2484), FIVE_WITH_DFS(6, 5160..5885)
+}
+
 internal data class ChannelReport(
-    val allowed: Reading<Int>, val usable: Reading<Int>, val seen: Reading<Boolean>
+    val allowed: Reading<Int>, val usable: Reading<Int>, val seen: Reading<Boolean>, val allowed24: Reading<Int>, val usable24: Reading<Int>
 )
 
 internal data class WifiSnapshot(
-    val chip: Reading<Boolean>, val radio: Reading<Radio>, val linkMHz: Reading<Int>,
+    val framework: Reading<Boolean>, val radio: Reading<Radio>, val linkMHz: Reading<Int>,
     val channels: ChannelReport? = null
 ) {
     // Even a live association proves nothing about a reversible band control.
     val switchReason: String get() = when {
-        chip == Reading.Missing(Unavailable.NO_RADIO) -> "设备未声明 Wi-Fi 能力"
-        chip == Reading.Value(false) && linkMHz is Reading.Value && linkMHz.value in FIVE_GHZ ->
-            "上报与连接不一致，未验证"
-        chip == Reading.Value(false) -> "系统未上报 5 GHz 支持"
-        chip == Reading.Missing(Unavailable.DENIED) -> "无法读取 Wi-Fi 权限信息"
+        framework == Reading.Missing(Unavailable.NO_RADIO) -> "设备未声明 Wi-Fi 能力"
+        framework == Reading.Value(false) && linkMHz is Reading.Value && linkMHz.value in FIVE_GHZ ->
+            "框架声明与连接不一致，未验证"
+        framework == Reading.Value(false) -> "框架未声明 5 GHz 支持"
+        framework == Reading.Missing(Unavailable.DENIED) -> "无法读取 Wi-Fi 权限信息"
         else -> "未验证可恢复的频段开关"
     }
 
@@ -47,11 +51,11 @@ internal data class WifiSnapshot(
 }
 
 internal interface WifiSource {
-    fun chip(): Boolean
+    fun frameworkCapability(): Boolean
     fun radio(): Radio
     fun linkMHz(): Reading<Int>
-    fun allowed(): Int
-    fun usable(): Int
+    fun allowed(band: WifiBand): Int
+    fun usable(band: WifiBand): Int
     suspend fun cachedObservation(): Reading<Boolean>
 }
 
@@ -71,14 +75,14 @@ internal suspend fun observeWifi(
     source: WifiSource, requestChannels: Boolean, api: Int, nearbyGranted: Boolean,
     timeoutMillis: Long = 1800
 ): WifiSnapshot {
-    val chip = safely { Reading.Value(source.chip()) }
+    val framework = safely { Reading.Value(source.frameworkCapability()) }
     val radio = safely { Reading.Value(source.radio()) }
     val link = when (radio) {
         Reading.Value(Radio.ON) -> safely { source.linkMHz() }
         Reading.Value(Radio.OFF) -> Reading.Missing(Unavailable.OFF)
         else -> Reading.Missing(Unavailable.UNKNOWN)
     }
-    val basic = WifiSnapshot(chip, radio, link)
+    val basic = WifiSnapshot(framework, radio, link)
     if (!requestChannels) return basic
     val unavailable = when {
         api < 34 -> Unavailable.OLD
@@ -87,12 +91,14 @@ internal suspend fun observeWifi(
     }
     if (unavailable != null) {
         val reason = Reading.Missing(unavailable)
-        return basic.copy(channels = ChannelReport(reason, reason, reason))
+        return basic.copy(channels = ChannelReport(reason, reason, reason, reason, reason))
     }
-    val allowed = safely { Reading.Value(source.allowed()) }
-    val usable = safely { Reading.Value(source.usable()) }
+    val allowed = safely { Reading.Value(source.allowed(WifiBand.FIVE_WITH_DFS)) }
+    val usable = safely { Reading.Value(source.usable(WifiBand.FIVE_WITH_DFS)) }
+    val allowed24 = safely { Reading.Value(source.allowed(WifiBand.CONTROL_24)) }
+    val usable24 = safely { Reading.Value(source.usable(WifiBand.CONTROL_24)) }
     val cached = safely {
         withTimeoutOrNull(timeoutMillis) { source.cachedObservation() } ?: Reading.Missing(Unavailable.TIMEOUT)
     }
-    return basic.copy(channels = ChannelReport(allowed, usable, cached))
+    return basic.copy(channels = ChannelReport(allowed, usable, cached, allowed24, usable24))
 }

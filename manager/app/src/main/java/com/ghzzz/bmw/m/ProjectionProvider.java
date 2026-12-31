@@ -34,12 +34,12 @@ public final class ProjectionProvider extends ContentProvider {
         if(!authenticated()||!ProjectionConfig.URI.equals(uri)||selection!=null||args!=null||order!=null||(!revision&&!legacy&&!multi))
             throw new SecurityException("Not an authorized fixed Home configuration request");
         Context context=getContext();
-        ProjectionConfig.Snapshot s=ProjectionConfig.snapshot(context);
+        ProjectionConfig.Snapshot s=ProjectionConfig.snapshotForExport(context);
         String component=s.selected()==null?"":s.selected().flattenToString();
         MatrixCursor cursor=new MatrixCursor(projection.clone(),1);
         if(revision||multi){
-            String payload=multi&&s.valid()?ProjectionSelections.encode(s.entries()):component;
-            long served=s.valid()&&(multi||s.entries().size()<=1)?s.revision():-1;
+            String payload=multi?ProjectionSelections.encode(s.effective()):component;
+            long served=s.servesCurrent()&&(multi||s.effective().size()<=1)?s.revision():-1;
             if(payload==null){payload="";served=-1;}
             cursor.addRow(new Object[]{payload,served});
             // A fixed trusted query is only a revision receipt, never proof the UI was filtered.

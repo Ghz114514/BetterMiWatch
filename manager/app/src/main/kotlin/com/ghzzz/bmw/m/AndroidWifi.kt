@@ -39,7 +39,7 @@ internal suspend fun inspectWifi(context: Context, channels: Boolean): WifiSnaps
 }
 
 private class AndroidWifi(private val wifi: WifiManager) : WifiSource {
-    override fun chip() = wifi.is5GHzBandSupported
+    override fun frameworkCapability() = wifi.is5GHzBandSupported
     override fun radio() = when (wifi.wifiState) {
         WifiManager.WIFI_STATE_ENABLED -> Radio.ON
         WifiManager.WIFI_STATE_DISABLED -> Radio.OFF
@@ -62,17 +62,17 @@ private class AndroidWifi(private val wifi: WifiManager) : WifiSource {
 
     // Public WifiManager documentation defines WIFI_BAND_5_GHZ_WITH_DFS = 6.
     // The framework decides which channels are allowed. Neither list is used for tuning.
-    private val bandWithDfs = 6
+    // The enum contains only the two read-only diagnostic bands.
 
     @TargetApi(34)
     @SuppressLint("MissingPermission") // Guarded by observeWifi and caught separately for each query.
-    override fun allowed() = wifi.getAllowedChannels(bandWithDfs, WifiAvailableChannel.OP_MODE_STA)
-        .map { it.frequencyMhz }.distinct().count { it in WifiSnapshot.FIVE_GHZ }
+    override fun allowed(band: WifiBand) = wifi.getAllowedChannels(band.band, WifiAvailableChannel.OP_MODE_STA)
+        .map { it.frequencyMhz }.distinct().count { it in band.frequencies }
 
     @TargetApi(34)
     @SuppressLint("MissingPermission")
-    override fun usable() = wifi.getUsableChannels(bandWithDfs, WifiAvailableChannel.OP_MODE_STA)
-        .map { it.frequencyMhz }.distinct().count { it in WifiSnapshot.FIVE_GHZ }
+    override fun usable(band: WifiBand) = wifi.getUsableChannels(band.band, WifiAvailableChannel.OP_MODE_STA)
+        .map { it.frequencyMhz }.distinct().count { it in band.frequencies }
 
     @TargetApi(34)
     @SuppressLint("MissingPermission")

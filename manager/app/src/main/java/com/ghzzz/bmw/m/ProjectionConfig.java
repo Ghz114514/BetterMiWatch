@@ -28,16 +28,21 @@ public final class ProjectionConfig {
     // Process-local proofs never survive a manager process restart. Durable pending revision does.
     private static Receipt lastReceipt;
     private static Proof proof;
-    public record Snapshot(List<ProjectionSelections.Entry> entries,boolean valid,long revision,long confirmed,long rootConfirmed) {
-        public boolean pending(){return revision<0||revision!=confirmed;}
+    public record Snapshot(List<ProjectionSelections.Entry> entries,boolean valid,long revision,long confirmed,long rootConfirmed,
+                           boolean enabled,boolean coherent,boolean legacyConflict) {
+        public boolean pending(){return !coherent||revision<0||revision!=confirmed;}
         public boolean rootConfirmedCurrent(){return revision>=0&&pending()&&revision==rootConfirmed;}
-        public ComponentName selected(){return valid&&entries.size()==1?entries.get(0).component():null;}
+        public boolean servesCurrent(){return coherent&&revision>=0&&(!enabled||valid);}
+        public List<ProjectionSelections.Entry> effective(){return servesCurrent()&&enabled?entries:List.of();}
+        public ComponentName selected(){List<ProjectionSelections.Entry> active=effective();return active.size()==1?active.get(0).component():null;}
         public boolean contains(ComponentName c){for(var e:entries)if(e.component().equals(c))return true;return false;}
+        public boolean mustKeepSettings(){return !servesCurrent()||pending()||(enabled&&contains(OwnProjectionRoutes.MANAGER_MAIN));}
     }
     public record RootAttempt(long revision,int previousPid){}
     private record Receipt(long revision,int pid,long at){}
     private record Proof(RootAttempt attempt,long exitedAt){}
     private static final String PREF="home_projection_v1", KEY="selected", MULTI="selected_set_v2";
+    private static final String SAVED="saved_selection_set_v3", ENABLED="projection_enabled_v3";
     private static final Set<String> PROTECTED=Set.of("android","com.topjohnwu.magisk",
         "me.weishu.kernelsu","com.rifsxd.ksunext","me.bmax.apatch","org.lsposed.manager",
         "moe.shizuku.privileged.api","rikka.appops");
@@ -127,60 +132,104 @@ public final class ProjectionConfig {
     }
     private static SharedPreferences prefs(Context context){return context.getSharedPreferences(PREF,Context.MODE_PRIVATE);}
     private static long revision(SharedPreferences p,String raw){return p.getLong(REV,raw.isEmpty()?0:1);}
-    public static synchronized Snapshot snapshot(Context context){
+    private static String compat(List<ProjectionSelections.Entry> entries){
+        return entries.size()==1?entries.get(0).component().flattenToString():"";
+    }
+    private static Snapshot unavailable(){
+        return new Snapshot(List.of(),false,-1,-2,-2,false,false,false);
+    }
+    public static synchronized Snapshot snapshot(Context context){return readSnapshot(context,true);}
+    static synchronized Snapshot snapshotForExport(Context context){return readSnapshot(context,false);}
+    private static Snapshot readSnapshot(Context context,boolean validateSavedWhileOff){
         try{
             SharedPreferences p=prefs(context);String legacy=p.getString(KEY,"");
-            if(legacy==null||legacy.length()>512)return new Snapshot(List.of(),false,-1,-2,-2);
+            if(legacy==null||legacy.length()>512)return unavailable();
             long rev=revision(p,legacy), confirmed=p.getLong(CONFIRMED,0), root=p.getLong(ROOT_SEEN,-1);
             PackageManager pm=context.getPackageManager();
             List<ProjectionSelections.Entry> entries;
+            if(p.contains(SAVED)||p.contains(ENABLED)){
+                String saved=p.getString(SAVED,null);
+                entries=ProjectionSelections.decode(saved);
+                boolean enabled=p.getBoolean(ENABLED,false);
+                boolean known=p.contains(SAVED)&&p.contains(ENABLED)&&entries!=null;
+                // The legacy export is only the effective selection. Old versions must not see
+                // disabled saved entries. Never silently adopt an older user's differing edits.
+                boolean match=known&&(enabled?saved:"").equals(p.getString(MULTI,null))
+                    &&(enabled?compat(entries):"").equals(legacy);
+                boolean conflict=known&&!match;
+                if(!known)return new Snapshot(entries==null?List.of():entries,false,rev,confirmed,root,false,false,false);
+                return new Snapshot(entries,match&&(enabled||validateSavedWhileOff)&&verify(pm,entries),rev,confirmed,root,enabled,match,conflict);
+            }
+            // Legacy packages had no master switch: nonempty selections meant enabled.
             if(p.contains(MULTI)){
-                entries=ProjectionSelections.decode(p.getString(MULTI,null));
-                if(entries==null)return new Snapshot(List.of(),false,rev,confirmed,root);
+                String raw=p.getString(MULTI,null);
+                entries=ProjectionSelections.decode(raw);
+                if(entries==null)return new Snapshot(List.of(),false,rev,confirmed,root,
+                    raw!=null&&!raw.isEmpty(),false,false);
             }else if(legacy.isEmpty())entries=List.of();
             else{
                 ComponentName c=ComponentName.unflattenFromString(legacy);
                 String signer=identity(pm,c);
-                if(signer==null)return new Snapshot(c==null?List.of():List.of(new ProjectionSelections.Entry(c,null)),false,rev,confirmed,root);
+                if(signer==null)return new Snapshot(c==null?List.of():List.of(new ProjectionSelections.Entry(c,null)),
+                    false,rev,confirmed,root,true,false,false);
                 entries=List.of(new ProjectionSelections.Entry(c,signer));
                 // Legacy selection is explicit. Pin the currently verified identity once, keep revision unchanged.
                 if(!p.edit().putString(MULTI,ProjectionSelections.encode(entries)).commit())
-                    return new Snapshot(entries,false,rev,confirmed,root);
+                    return new Snapshot(entries,false,rev,confirmed,root,true,false,false);
             }
-            return new Snapshot(entries,verify(pm,entries),rev,confirmed,root);
-        }catch(Exception denied){return new Snapshot(List.of(),false,-1,-2,-2);}
+            return new Snapshot(entries,verify(pm,entries),rev,confirmed,root,!entries.isEmpty(),true,false);
+        }catch(Exception denied){return unavailable();}
     }
     public static ComponentName selected(Context context){return snapshot(context).selected();}
     public static boolean managerSettingsMustRemain(Context c){
         if(!BuildConfig.HOME_EXPERIMENT)return false;
         Snapshot s=snapshot(c);
-        return !s.valid()||s.pending()||s.contains(OwnProjectionRoutes.MANAGER_MAIN);
+        return s.mustKeepSettings();
     }
-    private static boolean store(Context c,List<ProjectionSelections.Entry> next){
+    /** Atomic three representations: saved list, switch, legacy effective export. Only changes to the
+     * effective configuration (or a deliberate master change) invalidate the current Home proof. */
+    private static boolean write(Context c,Snapshot previous,List<ProjectionSelections.Entry> next,boolean enabled,boolean newRevision){
         String encoded=ProjectionSelections.encode(next);
-        if(encoded==null)return false;
+        if(encoded==null||previous.revision()<0||(newRevision&&previous.revision()==Long.MAX_VALUE))return false;
         try{
-            SharedPreferences p=prefs(c);String old=p.getString(KEY,"");
-            if(old==null)return false;
-            if(p.contains(MULTI)&&encoded.equals(p.getString(MULTI,null)))return true;
-            if(!p.contains(MULTI)&&old.isEmpty()&&encoded.isEmpty())return true;
-            long rev=revision(p,old);
-            if(rev<0||rev==Long.MAX_VALUE)return false;
-            // Legacy readers see a single safe choice or full display, never a partial multi-set.
-            String compat=next.size()==1?next.get(0).component().flattenToString():"";
-            boolean ok=p.edit().putString(MULTI,encoded).putString(KEY,compat).putLong(REV,rev+1).remove(ROOT_SEEN).commit();
-            if(ok)proof=null;
+            SharedPreferences p=prefs(c);
+            SharedPreferences.Editor edit=p.edit().putString(SAVED,encoded).putBoolean(ENABLED,enabled)
+                .putString(MULTI,enabled?encoded:"").putString(KEY,enabled?compat(next):"")
+                .putLong(REV,previous.revision()+(newRevision?1:0));
+            if(newRevision)edit.remove(ROOT_SEEN);
+            boolean ok=edit.commit();
+            if(ok&&newRevision)proof=null;
             return ok;
         }catch(Exception denied){return false;}
     }
+    private static boolean store(Context c,List<ProjectionSelections.Entry> next,boolean explicitClear){
+        Snapshot s=snapshot(c);
+        if(!s.coherent()&&!explicitClear)return false;
+        String encoded=ProjectionSelections.encode(next);
+        if(encoded==null)return false;
+        String old=ProjectionSelections.encode(s.entries());
+        if(s.coherent()&&encoded.equals(old))return true;
+        // Editing the saved list while off does NOT change what Home receives; preserve any
+        // existing pending revision/exit proof. A malformed/conflicting state requires a new proof.
+        return write(c,s,next,s.enabled()&&s.coherent(),s.enabled()||!s.coherent());
+    }
     public static synchronized boolean set(Context context,ComponentName c){
-        if(c==null)return store(context,List.of());
+        if(c==null)return store(context,List.of(),true);
         String signer=identity(context.getPackageManager(),c);
         if(signer==null)return false;
-        return store(context,List.of(new ProjectionSelections.Entry(c,signer)));
+        return store(context,List.of(new ProjectionSelections.Entry(c,signer)),false);
+    }
+    public static synchronized boolean setEnabled(Context context,boolean enabled){
+        Snapshot s=snapshot(context);
+        if(!s.coherent()||(enabled&&!s.valid()))return false;
+        if(s.enabled()==enabled)return true;
+        // On -> off remains allowed with stale package identities, because no app will be hidden.
+        // Off -> on must revalidate every pinned identity, including BMW's recovery entrances.
+        return write(context,s,s.entries(),enabled,true);
     }
     public static synchronized boolean toggle(Context context,ComponentName c){
         Snapshot s=snapshot(context);
+        if(!s.coherent())return false;
         ArrayList<ProjectionSelections.Entry> next=new ArrayList<>(s.entries());
         boolean removed=next.removeIf(e->e.component().equals(c));
         if(!removed){
@@ -189,8 +238,27 @@ public final class ProjectionConfig {
             if(signer==null)return false;
             next.add(new ProjectionSelections.Entry(c,signer));
         }
-        // If remaining invalid entries cannot be encoded (legacy unknown signer), require explicit restore all.
-        return store(context,next);
+        return store(context,next,false);
+    }
+    /** The only time a changed old-version export may be adopted is an explicit user choice,
+     * after verifying every stored component/signer and both legacy export representations. */
+    private static List<ProjectionSelections.Entry> verifiedLegacy(Context c){
+        try{
+            SharedPreferences p=prefs(c);
+            List<ProjectionSelections.Entry> entries=ProjectionSelections.decode(p.getString(MULTI,null));
+            if(entries==null||!compat(entries).equals(p.getString(KEY,null))||!verify(c.getPackageManager(),entries))return null;
+            return entries;
+        }catch(Exception denied){return null;}
+    }
+    public static synchronized boolean legacyChoiceAvailable(Context context){
+        return snapshot(context).legacyConflict()&&verifiedLegacy(context)!=null;
+    }
+    public static synchronized boolean resolveLegacy(Context context,boolean adoptLegacy){
+        Snapshot s=snapshot(context);
+        if(!s.legacyConflict())return false;
+        List<ProjectionSelections.Entry> next=adoptLegacy?verifiedLegacy(context):s.entries();
+        // Keep the chosen list intact and explicitly make effective output empty in both versions.
+        return next!=null&&write(context,s,next,false,true);
     }
     public static synchronized RootAttempt beginRoot(Context context){
         Snapshot s=snapshot(context);
@@ -222,8 +290,8 @@ public final class ProjectionConfig {
     }
     private static void maybeConfirm(Context context){
         if(proof==null||lastReceipt==null)return;
-        Snapshot s=snapshot(context);
-        if(!s.pending()||!s.valid())return;
+        Snapshot s=snapshotForExport(context);
+        if(!s.pending()||!s.servesCurrent())return;
         if(!ProjectionReloadEvidence.matches(s.revision(),proof.attempt().revision(),
                 proof.attempt().previousPid(),proof.exitedAt(),lastReceipt.revision(),lastReceipt.pid(),lastReceipt.at()))return;
         if(prefs(context).edit().putLong(CONFIRMED,s.revision()).commit())proof=null;

@@ -47,3 +47,5 @@
 - 管理器 0.1.21-experimental：完整桌面实验 flags，`contract:test`（7 项）、`app:testDebugUnitTest`（118 项）、`app:assembleLsposed`、`app:lintVitalLsposed`；84 个任务执行成功。
 - 快启 0.3.9：`domain:test`（54 项）、`quicklaunch:testProbeDebugUnitTest`（101 项）、`quicklaunch:assembleProbeBeta`、`quicklaunch:assembleProbeLsposed`、`quicklaunch:lintVitalProbeLsposed`、`qlhost:assembleDebug`；166 个任务执行成功。
 - 280 项单元测试全部通过，无失败或跳过；Root helper 两道摘要校验及 API102 固定摘要校验通过。依赖警告/原 API 弃用警告不是实表验收结果。上述测试仅验证这些源码变体的构建和单测，不代表正式签名 APK、其他变体或所有手表功能已实测通过。
+
+后续 0.1.23-experimental 增量复验（同一公开隔离工作树）：完整实验 flags 的 `app:testDebugUnitTest` 134 项全部通过、`contract:test` 的 7 项保持 up-to-date（未改动），`app:assembleLsposed`、`app:lintVitalLsposed` 与 API102/Root helper 固定摘要校验再次通过。共 84 个任务（37 个实际执行、47 个 up-to-date），无测试失败或跳过。新增亮度/Wi-Fi 只读诊断、隐藏总开关及旧配置迁移仍未做实表验证。快启 0.3.9 源码没有变更，沿用上述验收结果。

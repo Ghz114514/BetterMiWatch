@@ -2,19 +2,19 @@
 
 面向圆屏 Android 手表的独立优化项目，目前由 **BetterMiWatch 管理器** 统一进入各项功能，快捷启动器仍可独立使用。面向小米 Watch 5 的原生设置接入和桌面过滤属于实验性适配，不代表设备厂商的支持或授权。
 
-> **当前源码状态：** 管理器 0.1.21-experimental（版本码 10）、快捷启动 0.3.9（版本码 13）。实验源码不是正式稳定版；本次整理不发布未经实表验收的新 APK。最近已公开的快启安装包仍为 [0.3.8-beta](https://github.com/Ghz114514/BetterMiWatch/releases/tag/v0.3.8-beta)，原有 release/tag 保留。
+> **当前源码状态：** 管理器 0.1.23-experimental（版本码 10）、快捷启动 0.3.9（版本码 13）。实验源码不是正式稳定版；本次整理不发布未经实表验收的新 APK。最近已公开的快启安装包仍为 [0.3.8-beta](https://github.com/Ghz114514/BetterMiWatch/releases/tag/v0.3.8-beta)，原有 release/tag 保留。
 
 ## 模块
 
 | 目录 | 用途及当前状态 |
 | --- | --- |
-| [`manager/`](manager/README.md) | 主管理器：系统设置入口、统一桌面显示过滤、多选隐藏、本地管理、作用域重载、BakaSU/WearDirtyFrag 快捷入口及固件下载/只读预检。隐藏功能为默认关闭的实验功能。 |
+| [`manager/`](manager/README.md) | 主管理器：系统设置入口、统一桌面显示过滤、多选隐藏及独立总开关、本地管理、作用域重载、BakaSU/WearDirtyFrag 快捷入口、亮度/Wi-Fi 只读诊断及固件下载/只读预检。隐藏功能为默认关闭的实验功能。 |
 | [`quicklaunch/`](quicklaunch/README.md) | 独立快启：表冠选择/弧形托盘、普通 A/Q 及可选 LSPosed 接入；0.3.9 增加面板长按开关和 API102 接入。 |
 | `domain/` | 快启共用的纯 Kotlin 配置和流程。 |
 | `qlhost/`、`manager/fixture/`、`manager/hostfixture/` | 本项目自有 SDK 模拟宿主及测试夹具，不是设备厂商的应用。 |
 | [`manager/docs/`](manager/docs/ARCHITECTURE.md) | 实验功能架构、安全边界、构建与验收。 |
 
-腕返由 [@valorubk](https://github.com/valorubk/WristBack) 独立维护；本项目只提供现有已安装应用的入口，不捆绑或修改其代码。未完成的融合设备中心、自动亮度恢复和 5 GHz Wi-Fi 启用，不作为可用功能发布。
+腕返由 [@valorubk](https://github.com/valorubk/WristBack) 独立维护；本项目只提供现有已安装应用的入口，不捆绑或修改其代码。自动亮度与 5 GHz Wi-Fi 目前仅可读取诊断结果，不实际修改亮度曲线或 Wi-Fi 频段。融合设备中心恢复仍待验证；上述控制功能不作为可用功能发布。
 
 ## 构建与验收
 
@@ -33,7 +33,7 @@
 ## 安全与反馈
 
 - 管理器设置入口、快启授权路径、隐藏配置及重载均按运行时身份、权限、组件与能力检测；校验失败不强行执行。离线测试不足以证明不同固件的行为一致。
-- 桌面过滤不禁用应用组件、不伪造安装包事件、不改变真实应用安装/启动状态，也不写 Android 原生排序或 VELA/CPC 隐藏标记。过滤期间禁止原生桌面排序编辑/卸载入口；恢复完整列表并重载后再编辑。详见 [桌面过滤安全边界](manager/docs/DESKTOP_PROJECTION.md)。
+- 桌面过滤不禁用应用组件、不伪造安装包事件、不改变真实应用安装/启动状态，也不写 Android 原生排序或 VELA/CPC 隐藏标记。过滤期间禁止原生桌面排序编辑/卸载入口；关闭隐藏总开关并重载后再编辑（保留所选名单，无需清空）。详见 [桌面过滤安全边界](manager/docs/DESKTOP_PROJECTION.md)。
 - Root 重载是可选的精确主进程重载，需显式确认和 Root 授权；不会按 UID 杀进程或强停系统包。未知条件拒绝而非回退到粗暴命令。
 - 固件工具仅下载与只读解析 OTA 元数据，不提交 OTA、不切换槽位、不重启系统；没有 5 GHz 虚假开关。
 

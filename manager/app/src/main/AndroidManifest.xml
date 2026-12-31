@@ -23,6 +23,7 @@
         android:enableOnBackInvokedCallback="true"
         android:theme="@style/ManagerTheme">
         <meta-data android:name="com.google.android.wearable.standalone" android:value="true" />
+        <activity android:name=".BrightnessActivity" android:exported="false" android:taskAffinity="${applicationId}"/>
         <activity android:name=".WifiActivity" android:exported="false" android:taskAffinity="${applicationId}"/>
         <activity android:name=".OtaActivity" android:exported="false" android:launchMode="singleTop"/>
         <activity android:name=".ManagerActivity" android:exported="true"

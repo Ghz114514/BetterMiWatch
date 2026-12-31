@@ -82,8 +82,7 @@ class WifiActivity : Activity() {
         loadingChannels = if (snapshot == null) readingChannels else null
         page = RoundPage(this).apply {
             heading("5 GHz Wi-Fi")
-            // No approved firmware/control pair. The switch is genuinely disabled for every result.
-            row("实验性开关", "关闭 · 未验证", checked = false, action = null)
+            note("只读诊断 · 不提供频段切换", accent = true)
             if (snapshot == null) {
                 note(if (readingChannels) "正在读取信道统计" else "正在读取系统状态")
                 return@apply
@@ -91,19 +90,22 @@ class WifiActivity : Activity() {
             note(snapshot.switchReason)
             val report = snapshot.channels
             if (report != null) {
-                note("5 GHz 信道", accent = true)
+                note("5 GHz · STA 请求的系统信道", accent = true)
                 if (report.allowed == Reading.Missing(Unavailable.DENIED) &&
-                    report.usable == report.allowed && report.seen == report.allowed) {
+                    report.usable == report.allowed && report.seen == report.allowed && report.allowed24 == report.allowed && report.usable24 == report.allowed) {
                     note("未获附近设备权限\n无法检查信道和扫描记录")
                 } else {
                     note("系统允许 · " + report.allowed.display { "$it 个" }, gap = 5)
                     note("当前可用 · " + report.usable.display { "$it 个" }, gap = 3)
                     note("上次扫描 · " + report.seen.display { if (it) "发现 5 GHz" else "未见 5 GHz" }, gap = 3)
-                    note("扫描记录可能已过期")
+                    note("2.4 GHz · 对照", accent = true)
+                    note("系统允许 · " + report.allowed24.display { "$it 个" }, gap = 5)
+                    note("当前可用 · " + report.usable24.display { "$it 个" }, gap = 3)
+                    note("系统信道结果不等于实际关联成功；扫描记录可能已过期")
                 }
             }
             note("设备诊断", accent = true, gap = 15)
-            note("芯片上报 · " + snapshot.chip.display { if (it) "支持" else "不支持" }, gap = 5)
+            note("框架声明 · " + snapshot.framework.display { if (it) "支持 5 GHz" else "不支持 5 GHz" }, gap = 5)
             note("无线网络 · " + snapshot.radio.display {
                 when (it) {
                     Radio.ON -> "已开启"
@@ -113,9 +115,9 @@ class WifiActivity : Activity() {
                 }
             }, gap = 3)
             note("当前关联 · " + snapshot.linkMHz.display { "$it MHz" }, gap = 3)
-            note("主板、驱动与固件未验证\n芯片上报不能确认可连接")
-            if (snapshot.chip != Reading.Missing(Unavailable.NO_RADIO) &&
-                snapshot.chip != Reading.Missing(Unavailable.NO_SERVICE)) {
+            note("框架资源本身可返回支持，并非芯片能力证据。已取证的202设置本来请求双频扫描；主板、驱动、射频仍待验证。")
+            if (snapshot.framework != Reading.Missing(Unavailable.NO_RADIO) &&
+                snapshot.framework != Reading.Missing(Unavailable.NO_SERVICE)) {
                 if (Build.VERSION.SDK_INT >= 34) {
                     note("仅读取信道和上次扫描统计\n需要附近设备权限")
                     button("检查信道") { checkChannels() }
@@ -123,6 +125,11 @@ class WifiActivity : Activity() {
                     note("信道诊断需 Android 14\n或更新版本")
                 }
             }
+            note("实机进一步核查（不自动执行）", accent = true, gap = 15)
+            note("已连接的手机 Termux / ADB 中执行如下两条只读命令：\n" +
+                "adb shell cmd wifi get-allowed-channel -b 1\n" +
+                "adb shell cmd wifi get-allowed-channel -b 6")
+            note("STA mode 是客户端模式报告；all modes 仅为回退列表。权限不足、无输出或异常均不能证明硬件不支持。")
             button("刷新状态") { read(false) }
         }
         setContentView(page)

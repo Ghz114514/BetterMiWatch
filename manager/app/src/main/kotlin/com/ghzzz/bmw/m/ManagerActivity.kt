@@ -240,12 +240,16 @@ class ManagerActivity : Activity() {
                 note("已恢复管理器桌面入口\nLSPosed 和系统设置可继续打开")
             }
             if (managing) scopeReloadRow()
-            if (!managing && BuildConfig.HOME_EXPERIMENT) heading("系统功能")
+            if (!managing) heading("系统功能")
             if (!managing) row("系统自主更新器", "下载与只读预检 · 不提交") {
                 opening?.cancel()
                 if (active && hasWindowFocus()) startActivity(Intent(this@ManagerActivity, OtaActivity::class.java))
             }
-            if (!managing) row("5 GHz Wi-Fi", "实验性 · 关闭", R.drawable.ic_wifi) {
+            if (!managing) row("自动亮度", "光感与模式 · 只读诊断") {
+                opening?.cancel()
+                if (active && hasWindowFocus()) startActivity(Intent(this@ManagerActivity, BrightnessActivity::class.java))
+            }
+            if (!managing) row("5 GHz Wi-Fi", "信道与框架声明 · 只读", R.drawable.ic_wifi) {
                 opening?.cancel()
                 if (active && hasWindowFocus()) startActivity(Intent(this@ManagerActivity, WifiActivity::class.java))
             }

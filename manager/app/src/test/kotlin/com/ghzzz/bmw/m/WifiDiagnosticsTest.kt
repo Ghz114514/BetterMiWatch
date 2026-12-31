@@ -15,11 +15,11 @@ class WifiDiagnosticsTest {
         var permissions: () -> Int = { 8 }
         var usableChannels: () -> Int = { 4 }
         var cache: suspend () -> Reading<Boolean> = { Reading.Value(true) }
-        override fun chip(): Boolean { history.add("chip"); return capability() }
+        override fun frameworkCapability(): Boolean { history.add("framework"); return capability() }
         override fun radio(): Radio { history.add("radio"); return state }
         override fun linkMHz(): Reading<Int> { history.add("link"); return Reading.Value(frequency) }
-        override fun allowed(): Int { history.add("allowed"); return permissions() }
-        override fun usable(): Int { history.add("usable"); return usableChannels() }
+        override fun allowed(band: WifiBand): Int { history.add("allowed"+band.band); return if(band==WifiBand.CONTROL_24) 11 else permissions() }
+        override fun usable(band: WifiBand): Int { history.add("usable"+band.band); return if(band==WifiBand.CONTROL_24) 9 else usableChannels() }
         override suspend fun cachedObservation(): Reading<Boolean> { history.add("cache"); return cache() }
     }
 
@@ -29,16 +29,18 @@ class WifiDiagnosticsTest {
 
     @Test fun noBackgroundOrAutomaticScanReads() {
         val result = read(details = false)
-        assertEquals(listOf("chip", "radio", "link"), source.history)
+        assertEquals(listOf("framework", "radio", "link"), source.history)
         assertNull(result.channels)
         assertEquals(Reading.Value(2412), result.linkMHz)
     }
 
     @Test fun declinedPermissionKeepsBasicInfoOnly() {
         val result = read(grant = false)
-        assertEquals(Reading.Value(true), result.chip)
+        assertEquals(Reading.Value(true), result.framework)
         assertEquals(Reading.Missing(Unavailable.DENIED), result.channels?.allowed)
-        assertEquals(listOf("chip", "radio", "link"), source.history)
+        assertEquals(Reading.Missing(Unavailable.DENIED), result.channels?.allowed24)
+        assertEquals(Reading.Missing(Unavailable.DENIED), result.channels?.usable24)
+        assertEquals(listOf("framework", "radio", "link"), source.history)
     }
 
     @Test fun oldPlatformDoesNotCallNewApis() {
@@ -59,7 +61,7 @@ class WifiDiagnosticsTest {
         assertEquals(Reading.Value(true), result.channels?.seen)
         assertEquals(Reading.Value(5180), result.linkMHz)
         assertTrue(result.switchReason.contains("未验证"))
-        assertEquals(listOf("chip", "radio", "link", "allowed", "usable", "cache"), source.history)
+        assertEquals(listOf("framework", "radio", "link", "allowed6", "usable6", "allowed1", "usable1", "cache"), source.history)
     }
 
     @Test fun conflictingEvidenceStaysUnverified() {
@@ -71,7 +73,7 @@ class WifiDiagnosticsTest {
     @Test fun chipsetNegativeDoesNotIgnoreActualAssociation() {
         source.capability = { false }
         val result = read()
-        assertTrue(result.switchReason.contains("未上报"))
+        assertTrue(result.switchReason.contains("未声明"))
         assertEquals(Reading.Value(2412), result.linkMHz)
     }
 
@@ -80,6 +82,8 @@ class WifiDiagnosticsTest {
         val result = read().channels!!
         assertEquals(Reading.Value(8), result.allowed)
         assertEquals(Reading.Value(0), result.usable)
+        assertEquals(Reading.Value(11), result.allowed24)
+        assertEquals(Reading.Value(9), result.usable24)
         assertEquals(Reading.Value(true), result.seen)
     }
 
@@ -96,7 +100,7 @@ class WifiDiagnosticsTest {
         source.capability = { throw IllegalStateException() }
         source.usableChannels = { throw IllegalArgumentException() }
         val result = read()
-        assertEquals(Reading.Missing(Unavailable.UNKNOWN), result.chip)
+        assertEquals(Reading.Missing(Unavailable.UNKNOWN), result.framework)
         assertEquals(Reading.Missing(Unavailable.UNKNOWN), result.channels?.usable)
     }
 

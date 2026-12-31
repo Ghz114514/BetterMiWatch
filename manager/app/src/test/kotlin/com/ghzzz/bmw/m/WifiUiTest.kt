@@ -35,18 +35,10 @@ class WifiUiTest {
     }
 
     @Test @Config(sdk = [30, 34, 35], qualifiers = "w240dp-h240dp-round-watch-xhdpi")
-    fun disabledSwitchHasNoActionOrCheckedState() {
+    fun noFakeSwitchIsOffered() {
         val activity = Robolectric.buildActivity(WifiActivity::class.java).create().get()
-        val toggle = children(activity.window.decorView).single {
-            it.contentDescription?.startsWith("实验性开关") == true
-        }
-        assertFalse(toggle.isEnabled)
-        assertFalse(toggle.isClickable)
-        assertFalse(toggle.performClick())
-        val info = toggle.createAccessibilityNodeInfo()
-        assertTrue(info.isCheckable)
-        assertFalse(info.isChecked)
-        assertFalse(info.isEnabled)
-        assertFalse(info.isClickable)
+        val views = children(activity.window.decorView).toList()
+        assertTrue(views.filterIsInstance<android.widget.TextView>().any { it.text.contains("不提供频段切换") })
+        assertFalse(views.any { it.createAccessibilityNodeInfo().isCheckable })
     }
 }
