@@ -46,6 +46,7 @@
         <activity
             android:name=".QuickLaunchSettingsActivity"
             android:label="@string/settings_title"
+            android:theme="@style/Theme.Quick.Settings"
             android:taskAffinity="${applicationId}.settings"
             android:permission="${applicationId}.permission.OPEN_SETTINGS"
             android:exported="true"/>

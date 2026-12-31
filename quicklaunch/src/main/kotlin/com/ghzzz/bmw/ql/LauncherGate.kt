@@ -45,8 +45,9 @@ internal object LauncherGate {
         }
     }.getOrDefault("INVALID")
 
-    fun matchesVersion(): Boolean = Build.VERSION.SDK_INT == 35 &&
-        Build.DEVICE == "grasslte" && Build.VERSION.INCREMENTAL == "OS4.0.196.0.VOFAECNXM"
+    // This is a device/API prefilter only. A key launch must pass check() on opening and
+    // again before dispatch. An OTA label cannot identify the launcher or its permission.
+    fun matchesVersion(): Boolean = Build.VERSION.SDK_INT == 35 && Build.DEVICE == "grasslte"
 
     @Suppress("DEPRECATION")
     fun check(app: QuickLaunchApp): Boolean {
@@ -54,14 +55,16 @@ internal object LauncherGate {
         val pm = app.packageManager
         val result = runCatching {
             val gate = pm.getPermissionInfo(PERMISSION, 0)
-            val home = pm.getPackageInfo(HOME, 0)
+            // Home owns the signature permission. The system key policy sends the
+            // two deliveries, so Home's build number cannot attest to their shape.
+            val home = pm.getApplicationInfo(HOME, 0)
             val entry = pm.getActivityInfo(ComponentName(app, QuickEntryActivity::class.java), 0)
-            val system = (home.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM != 0
             when {
                 entry.permission != PERMISSION || !entry.enabled || !entry.exported -> "ENTRY"
                 gate.packageName != HOME || gate.protection != PermissionInfo.PROTECTION_SIGNATURE ||
                     gate.protectionFlags != 0 -> "OWNER"
-                !system || home.longVersionCode != 601003L -> "HOME"
+                home.packageName != HOME || !home.enabled || home.flags and ApplicationInfo.FLAG_SYSTEM == 0 ||
+                    home.flags and ApplicationInfo.FLAG_SUSPENDED != 0 -> "HOME"
                 pm.checkSignatures(HOME, "android") != PackageManager.SIGNATURE_MATCH -> "SIGNER"
                 pm.checkPermission(PERMISSION, HOME) != PackageManager.PERMISSION_GRANTED -> "HOLDER"
                 !bound(app) -> "MAPPING"
@@ -75,7 +78,11 @@ internal object LauncherGate {
     fun bound(app: Context): Boolean {
         val resolver = app.contentResolver
         val pkg = Settings.Global.getString(resolver, "single_press_on_power_target_package")
-        val full = Settings.Global.getString(resolver, "single_press_on_power_target_activity")
-        return pkg == app.packageName && full == ComponentName(app, QuickEntryActivity::class.java).flattenToString()
+        if (pkg != app.packageName) return false
+        val mapped = Settings.Global.getString(resolver, "single_press_on_power_target_activity") ?: return false
+        val entry = ComponentName(app, QuickEntryActivity::class.java)
+        // SettingsObserver writes the short spelling when restoring a binding
+        // from the selected package. Only accept the two exact forms of this entry.
+        return mapped == entry.flattenToString() || mapped == entry.flattenToShortString()
     }
 }

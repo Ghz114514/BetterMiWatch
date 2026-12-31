@@ -34,6 +34,18 @@ class ConfigRepositoryTest {
             .decodeToString().replace("4000", "-1").toByteArray()))
     }
 
+    @Test fun boundedDecoderHandlesShortReadsAndTheOriginalSizeLimit() = runBlocking {
+        val config = QuickConfig(items = listOf(target))
+        val base = ConfigSerializer.encode(config)
+        for (size in listOf(base.size, 4096, 4097, 8192, 131071, 131072)) {
+            val stream = object : java.io.ByteArrayInputStream(base + ByteArray(size - base.size) { 32 }) {
+                override fun read(b: ByteArray, off: Int, len: Int) = super.read(b, off, minOf(len, 113))
+            }
+            assertEquals(if (size == 131072) Snapshot.Broken else Snapshot.Valid(config),
+                ConfigSerializer.readFrom(stream))
+        }
+    }
+
     @Test fun schemaOneWithoutSelectionIsReadableAndUnchangedUntilEdited() = runBlocking {
         val app = RuntimeEnvironment.getApplication()
         val file = File(app.filesDir, "datastore/quick_launch.v1.json")

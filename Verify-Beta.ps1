@@ -1,14 +1,20 @@
 #requires -Version 7.0
 <#
-Read-only, offline verification of the two first-round beta APKs. Run from
+Read-only, offline verification of the quick launch A/Q APKs. Run from
 the project root with JAVA_HOME and ANDROID_HOME set. Does not start ADB.
 Use -StandaloneApk and -ProbeApk to verify the files copied for delivery.
+Pass -Lsposed to check the narrowly scoped optional integration instead.
 #>
 [CmdletBinding()]
 param(
     [string]$StandaloneApk = 'quicklaunch/build/outputs/apk/standalone/beta/quicklaunch-standalone-beta.apk',
-    [string]$ProbeApk = 'quicklaunch/build/outputs/apk/probe/beta/quicklaunch-probe-beta.apk'
+    [string]$ProbeApk = 'quicklaunch/build/outputs/apk/probe/beta/quicklaunch-probe-beta.apk',
+    [switch]$Lsposed
 )
+if ($Lsposed) {
+    if (!$PSBoundParameters.ContainsKey('StandaloneApk')) { $StandaloneApk = 'quicklaunch/build/outputs/apk/standalone/lsposed/quicklaunch-standalone-lsposed.apk' }
+    if (!$PSBoundParameters.ContainsKey('ProbeApk')) { $ProbeApk = 'quicklaunch/build/outputs/apk/probe/lsposed/quicklaunch-probe-lsposed.apk' }
+}
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $package = 'com.ghzzz.bmw.ql'
@@ -39,6 +45,7 @@ function Test-BetaApk([string]$File, [string]$Flavor) {
     $path = (Get-Item -LiteralPath $File).FullName
     $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
     $expectedVersion = "$version-$Flavor"
+    if ($Lsposed) { $expectedVersion += '-lsposed' }
     $signature = Invoke-CheckTool $java @('-jar', $signer, 'verify', '--verbose', '--print-certs', $path)
     Assert-Artifact ($signature -cmatch '(?m)^Number of signers: 1$' -and
         $signature -cmatch '(?m)^Verified using v2 scheme .*: true$') "$File signer count or v2 signature"
@@ -55,7 +62,17 @@ function Test-BetaApk([string]$File, [string]$Flavor) {
         "launchable-activity: name='$package.QuickEntryActivity'"
     )) { Assert-Artifact ($badging.Contains($expected)) "$File missing $expected" }
     Assert-Artifact ($badging -notmatch '(?m)^application-debuggable|^uses-permission' -and
-        $xml -notmatch 'E: (uses-permission|activity-alias|service|receiver|provider|instrumentation)|xposed|sharedUserId') "$File unexpected permissions, component or hook"
+        $xml -notmatch 'E: (uses-permission|activity-alias|service|receiver|provider|instrumentation)|sharedUserId|testOnly|hostfixture|REVIEW_TEST') "$File unexpected permissions, component or test feature"
+    if ($Lsposed) {
+        Assert-Artifact ($cert.Groups[1].Value -eq '4C04A837258EAF5C8793914BDFE6C042D2BF2CD200035EB29CCEDB659CC6BF33') "$File native integration signer"
+        Assert-Artifact ($xml -match 'xposedmodule"[^\n]*\n\s*A: android:value=\(type 0x12\)0xffffffff' -and
+            $xml -match 'xposedminversion"[^\n]*\n\s*A: android:value=\(type 0x10\)0x52\b' -and
+            $xml -match 'xposedscope"[^\n]*\n\s*A: android:value="com\.xiaomi\.miwear\.settings"' -and
+            [regex]::Matches($xml,'android:name="xposedscope"').Count -eq 1 -and
+            $xml -match 'E: package [^\n]+\n\s*A: android:name="com\.xiaomi\.miwear\.settings"') "$File unexpected scope or API"
+    } else {
+        Assert-Artifact ($xml -notmatch 'xposed|QuickReviewActivity|com\.xiaomi\.miwear\.settings|WRITE_SECURE_SETTINGS') "$File optional feature leaked into independent build"
+    }
     Assert-Artifact ($badging.Contains("application-label:'快捷启动'") -and
         $badging.Contains("name='$package.QuickEntryActivity'  label='快捷启动'")) "$File ambiguous application label"
     Assert-Artifact ($xml.Contains("android:name=""$package.QuickLaunchApp""") -and
@@ -71,7 +88,15 @@ function Test-BetaApk([string]$File, [string]$Flavor) {
         $permNodes[0].Value.Contains('android:protectionLevel=(type 0x11)0x2')) "$File signature permission"
     $tasks = [ordered]@{QuickEntryActivity='entry'; ArcPanelActivity='panel'; QuickLaunchSettingsActivity='settings'}
     $activities = [regex]::Matches($xml, '(?ms)^      E: activity .*?(?=^      E: |\z)')
-    Assert-Artifact ($activities.Count -eq 3) "$File expected exactly three activities"
+    Assert-Artifact ($activities.Count -eq (3 + [int]$Lsposed.IsPresent)) "$File activity count"
+    if ($Lsposed) {
+        $review = @($activities | Where-Object { $_.Value.Contains("android:name=""$package.QuickReviewActivity""") })
+        Assert-Artifact ($review.Count -eq 1 -and $review[0].Value.Contains('android:permission="android.permission.WRITE_SECURE_SETTINGS"') -and
+            $review[0].Value.Contains('android:exported=(type 0x12)0xffffffff') -and
+            $review[0].Value.Contains('android:noHistory=(type 0x12)0xffffffff') -and
+            $review[0].Value.Contains('android:excludeFromRecents=(type 0x12)0xffffffff') -and
+            $review[0].Value -notmatch 'E: intent-filter') "$File review activity exposure"
+    }
     foreach ($class in $tasks.Keys) {
         $nodes = @($activities | Where-Object { $_.Value.Contains("android:name=""$package.$class""") })
         Assert-Artifact ($nodes.Count -eq 1) "$File missing or duplicate $class"
@@ -116,12 +141,18 @@ function Test-BetaApk([string]$File, [string]$Flavor) {
         }
         Assert-Artifact (@($names -match '\.png$').Count -eq 12) "$File unexpected texture count"
         $blocked = @($names -match '(?i)xposed|^assets/|(^|/)ref-0[1-8]\.|(\.keystore|\.jks|\.pem|\.p12|\.pfx|\.pk8|\.key|\.webp|\.jpe?g)$')
-        Assert-Artifact ($blocked.Count -eq 0) "$File unexpected asset, secret or module metadata $blocked"
+        if ($Lsposed) {
+            Assert-Artifact ($blocked.Count -eq 1 -and $blocked[0] -ceq 'assets/xposed_init') "$File unexpected module assets"
+            $reader = [IO.StreamReader]::new($zip.GetEntry('assets/xposed_init').Open())
+            try { Assert-Artifact ($reader.ReadToEnd().Trim() -ceq 'com.ghzzz.bmw.ql.nativeprefs.QuickSettingsHook') "$File wrong module entry" }
+            finally { $reader.Dispose() }
+        } else { Assert-Artifact ($blocked.Count -eq 0) "$File unexpected asset, secret or module metadata $blocked" }
         foreach ($abi in @('armeabi-v7a','arm64-v8a','x86','x86_64')) {
             Assert-Artifact ($names -ccontains "lib/$abi/libdatastore_shared_counter.so") "$File missing $abi"
         }
         Assert-Artifact (@($names -match '^lib/').Count -eq 4) "$File unexpected native library"
         $hasProbe = $false
+        $hook = $false
         $found = @{}
         $windowMethods = @{}
         $prefix = $package.Replace('.','/')
@@ -129,7 +160,20 @@ function Test-BetaApk([string]$File, [string]$Flavor) {
             if ($entry.FullName -cnotmatch '^classes[0-9]*\.dex$') { continue }
             $reader = [IO.StreamReader]::new($entry.Open(), [Text.Encoding]::ASCII, $false)
             try { $dex = $reader.ReadToEnd() } finally { $reader.Dispose() }
-            Assert-Artifact ($dex -notmatch 'Lde/robv/android/xposed/|Lio/github/libxposed/|xposed_init|Lorg/lsposed/') "$File Xposed DEX reference"
+            Assert-Artifact ($dex -notmatch 'hostfixture|ql-host-1|REVIEW_TEST|QuickReviewLab|com\.ghzzz\.bmw\.m\.entry\.v1|Lio/github/libxposed/|Lorg/lsposed/') "$File fixture, manager or alternate framework"
+            Assert-Artifact (!$dex.Contains('INCREMENTAL') -and !$dex.Contains('VOFAECNXM')) "$File has a firmware increment dependency"
+            if ($Lsposed) {
+                if ($dex.Contains('Lcom/ghzzz/bmw/ql/nativeprefs/QuickSettingsHook;') -and
+                    $dex.Contains('setShareIdentityEnabled') -and $dex.Contains('getLaunchedFromUid') -and
+                    $dex.Contains('getLaunchedFromPackage') -and $dex.Contains('getCallingActivity') -and
+                    $dex.Contains('Lde/robv/android/xposed/IXposedHookLoadPackage;') -and $dex.Contains('handleLoadPackage') -and
+                    $dex.Contains('MainSettingsActivity$MainSettingsFragment') -and $dex.Contains('onCreatePreferences') -and
+                    $dex.Contains('RestrictedWearSwitchPreference') -and $dex.Contains('RestrictedWearPreference') -and
+                    $dex.Contains('com.ghzzz.bmw.ql.entry.v1') -and $dex.Contains('REVIEW_SWITCHES_V1') -and
+                    $dex.Contains('Lcom/ghzzz/bmw/ql/QuickReviewActivity;')) { $hook = $true }
+            } else {
+                Assert-Artifact ($dex -notmatch 'Lde/robv/android/xposed/|xposed_init|QuickReviewActivity|REVIEW_SWITCHES_V1|QuickSettingsHook|nativeprefs/') "$File optional DEX reference"
+            }
             # Check exact DEX method names after R8, including the old crashing getter.
             foreach ($method in @('getInsetsController','getWindowInsetsController','peekDecorView','isAttachedToWindow','onAttachedToWindow')) {
                 if ($dex.Contains("$([char]$method.Length)$method$([char]0)")) { $windowMethods[$method] = $true }
@@ -140,6 +184,7 @@ function Test-BetaApk([string]$File, [string]$Flavor) {
                 if ($dex.Contains("L$prefix/$class;$([char]0)")) { $found[$class] = $true }
             }
         }
+        Assert-Artifact ($hook -eq $Lsposed.IsPresent) "$File missing or unexpected native entry"
         Assert-Artifact ($found.Count -eq 3) "$File missing activity descriptors"
         Assert-Artifact (!$windowMethods.ContainsKey('getInsetsController') -and $windowMethods.Count -eq 4) "$File unsafe or missing window initialization"
         Assert-Artifact ($hasProbe -eq ($Flavor -ceq 'a')) "$File incorrect QuickLaunchA marker"
@@ -148,7 +193,7 @@ function Test-BetaApk([string]$File, [string]$Flavor) {
     [pscustomobject]@{
         Package = $package; VersionName = $expectedVersion; VersionCode = $code
         SignerSHA256 = $cert.Groups[1].Value.ToUpperInvariant(); ProbeTag = $hasProbe
-        Bytes = (Get-Item -LiteralPath $path).Length; SHA256 = $hash; File = $path
+        NativeSettings = $Lsposed.IsPresent; Bytes = (Get-Item -LiteralPath $path).Length; SHA256 = $hash; File = $path
     }
 }
 

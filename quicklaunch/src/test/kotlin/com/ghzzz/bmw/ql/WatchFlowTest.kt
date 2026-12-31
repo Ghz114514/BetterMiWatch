@@ -222,6 +222,206 @@ class WatchFlowTest {
         until("new preferred") { saved().preferred == saved().items.first().component }
     }
 
+    @Test fun settingsRequeriesTheFullCatalogOnlyWhenEnteringPicker() {
+        seed()
+        install(5)
+        val a = launch<QuickLaunchSettingsActivity>(Intent(app, QuickLaunchSettingsActivity::class.java)).get()
+        until("configured apps") { content(a).find("管理应用") != null }
+        val list = a.javaClass.getDeclaredField("rows").apply { isAccessible = true }
+        assertEquals(4, (list.get(a) as List<*>).size)
+        install(4)
+        click(a, "管理应用")
+        click(a, "添加应用")
+        click(a, "天气")
+        until("new app saved") { saved().items.size == 5 && content(a).find("完成 · 5/12") != null }
+        click(a, "天气")
+        click(a, "返回")
+        click(a, "完成 · 5/12")
+        click(a, "管理应用")
+        until("retained new entry") { content(a).find("天气") != null }
+    }
+
+    private fun settingsController() = launch<QuickLaunchSettingsActivity>(Intent(app, QuickLaunchSettingsActivity::class.java))
+
+    private fun settingsMenu(a: Activity): RoundMenu {
+        val root = content(a)
+        draw(root)
+        return root.getChildAt(0) as RoundMenu
+    }
+
+    @Test fun settingsKeepRoutesAndTheCentredRowAcrossRecreationAndBack() {
+        seed()
+        val c = settingsController()
+        val a = c.get()
+        until("home") { content(a).find("启用快启") != null }
+        val home = settingsMenu(a)
+        assertTrue(turn(a, -.25f))
+        assertTrue(turn(a, -.75f))
+        assertEquals(64, home.scrollY)
+        click(a, "管理应用")
+        val order = settingsMenu(a)
+        order.scrollTo(0, 236)
+        click(a, "添加应用")
+        until("full picker") { content(a).find("完成 · 4/12") != null }
+        val picker = settingsMenu(a)
+        picker.scrollTo(0, 202)
+        click(a, "运动")
+        assertNotNull(content(a).find("从快启移除"))
+        c.recreate()
+        val active = c.get()
+        until("restored item") { content(active).find("从快启移除") != null }
+        click(active, "返回")
+        assertNotNull(content(active).find("完成 · 4/12"))
+        assertEquals(202, settingsMenu(active).scrollY)
+        click(active, "返回")
+        assertNotNull(content(active).find("应用顺序"))
+        assertEquals(236, settingsMenu(active).scrollY)
+        click(active, "返回")
+        assertEquals(64, settingsMenu(active).scrollY)
+        assertEquals(1L, saved().revision)
+    }
+
+    @Test fun controlsAndMaterialWriteTheSameConfigAndRespectCrownDirection() {
+        seed()
+        val a = settingsController().get()
+        click(a, "操作设置")
+        fun edit(label: String, predicate: (QuickConfig) -> Boolean) {
+            val old = settingsMenu(a)
+            click(a, label)
+            until("save $label") { content(a).getChildAt(0) !== old && predicate(saved()) }
+        }
+        edit("首选策略") { it.startPolicy == StartPolicy.LAST }
+        edit("首选策略") { it.startPolicy == StartPolicy.POSITION }
+        edit("表冠方向") { it.crownReversed }
+        val actions = settingsMenu(a)
+        assertTrue(turn(a, 2f))
+        assertEquals(128, actions.scrollY)
+        edit("刻度振动") { !it.haptics }
+        assertEquals(128, settingsMenu(a).scrollY)
+        edit("自动关闭") { it.idleMs == 6000L }
+        edit("打开方式") { it.confirmMode == ConfirmMode.TOUCH }
+        click(a, "返回")
+        click(a, "柔光玻璃")
+        edit("经典深色") { it.material == Glass.CLASSIC }
+        val after = saved()
+        click(a, "经典深色")
+        click(a, "返回")
+        assertNotNull(content(a).find("经典深色"))
+        assertEquals(after, saved())
+        assertEquals(appList, after.items)
+    }
+
+    // Verify the next live panel, not just the settings row or serialized boolean.
+    private fun nextPanelFeedback(enabled: Boolean) {
+        seed()
+        val editor = settingsController()
+        val page = editor.get()
+        click(page, "操作设置")
+        fun toggle(label: String, ready: (QuickConfig) -> Boolean) {
+            val previous = settingsMenu(page)
+            click(page, label)
+            until(label) { content(page).getChildAt(0) !== previous && ready(saved()) }
+        }
+        toggle("刻度振动") { !it.haptics }
+        if (enabled) toggle("刻度振动") { it.haptics }
+        toggle("表冠方向") { it.crownReversed }
+        click(page, "返回")
+        click(page, "完成")
+        editor.pause().stop()
+        val tray = panel().get()
+        val view = content(tray).getChildAt(0) as ArcPanelView
+        val feedback = shadowOf(view)
+        assertNotEquals(HapticFeedbackConstants.CLOCK_TICK, feedback.lastHapticFeedbackPerformed())
+        assertTrue(turn(tray, -1f))
+        assertEquals(appList.last().component, app.current?.machine?.selected)
+        assertEquals(enabled, feedback.lastHapticFeedbackPerformed() == HapticFeedbackConstants.CLOCK_TICK)
+    }
+
+    @Test fun editorEffectVibrationOffReversesCrownWithoutClockTick() = nextPanelFeedback(false)
+    @Test fun editorEffectVibrationRestoredReversesCrownWithClockTick() = nextPanelFeedback(true)
+
+    @Test fun editorEffectRecoveryButtonReadsTheRealPreviousSnapshot() {
+        val bad = File(app.filesDir, "datastore/quick_launch.v1.json")
+        bad.parentFile!!.mkdirs()
+        bad.writeText("bad-settings")
+        val original = QuickConfig(revision = 7, enabled = false, startPolicy = StartPolicy.POSITION,
+            material = Glass.SOFT, idleMs = 10000L, haptics = false, confirmMode = ConfirmMode.TOUCH)
+        File(app.noBackupFilesDir, "quick_launch.previous.json").writeBytes(
+            com.ghzzz.bmw.ql.storage.ConfigSerializer.encode(original))
+        val page = settingsController().get()
+        click(page, "恢复上一次配置")
+        until("recovered home") { content(page).find("启用快启") != null }
+        assertEquals(original.copy(revision = 8), saved())
+        assertNotNull(content(page).find("已关闭"))
+        val copy = bad.parentFile!!.listFiles()!!.single { it.name.startsWith("unreadable-") }
+        assertEquals("bad-settings", copy.readText())
+        click(page, "启用快启")
+        until("recovered editor can save") { saved().enabled }
+        assertEquals(original.copy(revision = 9, enabled = true), saved())
+    }
+
+    @Test fun removeInItemEditorReturnsToListWithoutChangingOtherApps() {
+        seed()
+        val a = settingsController().get()
+        click(a, "管理应用")
+        click(a, "电话")
+        click(a, "从快启移除")
+        until("removed from list") { content(a).find("应用顺序") != null && saved().items.size == 3 }
+        assertNull(content(a).find("电话"))
+        assertEquals(appList - appList[1], saved().items)
+        click(a, "返回")
+        assertNotNull(content(a).find("3 个可用 · 共 3 个"))
+    }
+
+    @Test fun helpIsSharedAndOnlyTheProbeHasAReadableVolatileTrace() {
+        seed()
+        app.record("ENTRY TEST")
+        val a = settingsController().get()
+        click(a, "使用说明")
+        assertNotNull(content(a).find("版本 " + BuildConfig.VERSION_NAME))
+        click(a, "返回")
+        if (BuildConfig.PROBE) {
+            click(a, "入口诊断")
+            assertNotNull(content(a).find(app.traceLines().first { it.contains("ENTRY TEST") }))
+            click(a, "返回")
+        } else assertNull(content(a).find("入口诊断"))
+        assertEquals(1L, saved().revision)
+    }
+
+    @Test fun damagedConfigRequiresASeparateConfirmationAndKeepsTheOriginal() {
+        val file = File(app.filesDir, "datastore/quick_launch.v1.json")
+        file.parentFile!!.mkdirs()
+        file.writeText("not-json")
+        val a = settingsController().get()
+        click(a, "重置选项")
+        assertNotNull(content(a).find("确认重置"))
+        draw(content(a), "settings-reset")
+        click(a, "返回")
+        assertEquals("not-json", file.readText())
+        assertNull(content(a).find("确认重置"))
+        draw(content(a), "settings-repair")
+        click(a, "重置选项")
+        click(a, "确认重置")
+        until("reset confirmed") { content(a).find("添加应用") != null }
+        assertEquals(QuickConfig(revision = 1), saved())
+        val original = file.parentFile!!.listFiles()!!.single { it.name.startsWith("unreadable-") }
+        assertEquals("not-json", original.readText())
+    }
+
+    @Test fun futureConfigNeverOffersResetOrWritesDefaults() {
+        val file = File(app.filesDir, "datastore/quick_launch.v1.json")
+        file.parentFile!!.mkdirs()
+        val original = """{"schema":23}"""
+        file.writeText(original)
+        val a = settingsController().get()
+        until("newer settings") { content(a).find("配置来自更新版本，请先更新快捷启动") != null }
+        assertNull(content(a).find("重置选项"))
+        assertNull(content(a).find("启用快启"))
+        click(a, "关闭")
+        assertTrue(a.isFinishing)
+        assertEquals(original, file.readText())
+    }
+
     @Test fun closedAndRebuiltPanelCannotReplay() {
         val fake = Intent(app,ArcPanelActivity::class.java).putExtra(ArcPanelActivity.SID,313L)
         val panel = launch<ArcPanelActivity>(fake).get()

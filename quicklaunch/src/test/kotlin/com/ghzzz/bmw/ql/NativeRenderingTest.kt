@@ -199,12 +199,12 @@ class NativeRenderingTest {
         menu.header("快捷启动")
         val tray = Tray(GlassTrack.load(app.resources,3,Glass.NORMAL),
             names.take(3).mapIndexed { i, s -> FaceArt("item$i",s,mark(i)) },Glass.NORMAL)
-        menu.addPart(TrayPreview(app,tray),85f)
-        menu.row("管理应用","3 个可用 · 共 3 个",Palette.ACCENT){}
-        menu.row("启用快启","已开启"){}
-        menu.row("操作设置","首选、表冠和自动关闭"){}
+        menu.toggle("启用快启","已开启",true){}
+        menu.row("管理应用","3 个可用 · 共 3 个"){}
+        menu.row("操作设置","首选、表冠与超时"){}
         menu.row("柔光玻璃","普通"){}
-        menu.row("完成",primary=true){}
+        menu.preview().addView(TrayPreview(app,tray))
+        menu.button("完成"){}
         listOf(welcome,menu).forEachIndexed { i,view ->
             val exact = View.MeasureSpec.makeMeasureSpec(480,View.MeasureSpec.EXACTLY)
             view.measure(exact,exact)
@@ -217,6 +217,6 @@ class NativeRenderingTest {
             assertNotEquals(0,b.getPixel(240,240))
         }
         assertEquals(96,welcome.getChildAt(3).height)
-        assertTrue(menu.scroller.getChildAt(0).height > 480)
+        assertTrue(menu.getChildAt(0).height > 480)
     }
 }

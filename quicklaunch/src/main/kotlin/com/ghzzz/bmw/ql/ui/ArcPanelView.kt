@@ -35,7 +35,7 @@ class ArcPanelView(
         fun committed()
         fun settled()
         fun frostStatus(status: String)
-        fun selectionChanged()
+        fun selectionChanged(afterDrag: Boolean = false)
         fun updateTimer()
         fun launch(token: LaunchToken)
         fun cancel()
@@ -278,7 +278,7 @@ class ArcPanelView(
                 val clickedId = downId
                 val changed = drag && state.epoch != downEpoch
                 cancelTracking()
-                if (changed) host.selectionChanged()
+                if (changed) host.selectionChanged(afterDrag = true)
                 when {
                     goBack || blank -> host.cancel()
                     clicked -> pick(clickedId, downEpoch)

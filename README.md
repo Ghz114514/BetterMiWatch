@@ -1,82 +1,59 @@
-# Better Mi Watch · 快捷启动
+# BetterMiWatch 快捷启动 0.3.8
 
-为圆屏 Android 手表设计的快捷启动器。把手表下键的单击动作绑定到「快捷启动」，即可在当前画面上打开右下角的弧形托盘。转动表冠选应用，点图标打开。
+快启 0.3.7 的下键兼容性修复，版本码 12，包名 `com.ghzzz.bmw.ql`。托盘、玻璃、设置和配置格式沿用 0.3.7。普通 A 对应 probeBeta，点按版 Q 对应 standaloneBeta。可选的 probeLsposed 和 standaloneLsposed 仅额外包含上一版的独立设置接入。每块表安装一种即可。
 
-[下载 0.3.4 测试版](https://github.com/Ghz114514/BetterMiWatch/releases/tag/v0.3.4-beta) · [透明回退版](https://github.com/Ghz114514/BetterMiWatch/releases/tag/v0.3.0-beta) · [反馈问题](https://github.com/Ghz114514/BetterMiWatch/issues) · [第三方组件](THIRD_PARTY_NOTICES.md)
+[下载 0.3.8 测试版](https://github.com/Ghz114514/BetterMiWatch/releases/tag/v0.3.8-beta) · [上一公开版 0.3.4](https://github.com/Ghz114514/BetterMiWatch/releases/tag/v0.3.4-beta) · [反馈问题](https://github.com/Ghz114514/BetterMiWatch/issues) · [第三方组件](THIRD_PARTY_NOTICES.md)
 
-| 经典深色 | 普通柔光 |
-| :---: | :---: |
-| ![右上方单条白弧标明选中的图标](docs/compact-dark.png) | ![浅色表盘下的连续玻璃托盘](docs/compact-light.png) |
+为圆屏 Android 手表设计的快捷启动器。把下键的单击动作绑定到「快捷启动」，打开右下角的弧形托盘，转动表冠选应用。
 
-以上为项目自绘的测试表盘和图标，用于展示布局。设备上会显示所选应用的实际图标。系统实时磨砂需在支持的设备上查看。
-
-## 选哪个版本
-
-| 版本 | 适合谁 | 操作范围 |
-| --- | --- | --- |
-| **Q · 独立版** `standalone` | 日常使用，建议先装这个 | 从桌面或已绑定的下键进入。支持表冠、沿弧滑动和点按启动 |
-| **A · 受限验证版** `probe` | 已验证的国行小米 Watch 5 eSIM 固件 | 在系统按键入口中再次单击下键，打开停在右上方的应用。保留点按与入口诊断 |
-
-两个 APK 都用 `com.ghzzz.bmw.ql`。同一发行批次使用同一签名，二选一安装。切换版本前请核对版本号与签名。自行构建的测试包通常使用另一把密钥，无法直接覆盖发布包。卸载会清除本地设置。
-
-**关于再次按下键**　0.3.4-a 在国行小米 Watch 5 eSIM、Android 15、OS4.0.196.0.VOFAECNXM、系统桌面版本码 601003 上已通过实体下键复测。A 版要求调用入口的系统组件具有桌面的签名权限，其他固件或第三方桌面可能无法打开 A 版。遇到这种情况，用同一发布批次的 Q 覆盖安装，保留配置。Q 版不自动确认第二次按键。
-
-**使用 A 版**　从亮屏解锁的表盘按下键进入。等图标停稳，再单击一次下键。快速双击和长按仍按系统设置执行。若从桌面进入、未通过验证或已选「仅点按」，请直接点图标。实现、信任边界和实测范围见 [技术说明](TECHNICAL.md)。
-
-## 第一次使用
-
-1. 安装 APK，从手表应用列表打开「快捷启动」。点「添加应用」，选好后点「完成」。最多可添加 12 项。
-2. 在手表的系统按键设置里，将下键的**单击**动作设为「快捷启动」。建议先记下原绑定，方便恢复。若系统不支持自定义下键，也可从应用列表打开。
-3. 亮屏解锁后按一下下键。右上方稍大的图标代表当前选择，点任意可见图标都能直接启动对应应用。
-4. 要调整顺序或首选，长按面板空白处进入设置，打开「管理应用」。如果关闭了「启用快启」，再次打开应用会直接进入设置，可在这里重新开启。
-
-| 想做什么 | 怎么操作 |
+| 安装包 | 用途 |
 | --- | --- |
-| 切到前一项或后一项 | 转动表冠，或在托盘内沿圆弧滑动。列表循环，表冠方向可反转 |
-| 收起托盘 | 点空白处、返回，或等候自动关闭。默认 4 秒，可选 2、4、6、10 秒 |
-| 选择下次从哪一项开始 | 在「操作设置」中点按「首选策略」，循环切换固定首选、记住上次打开、记住上次滚动位置 |
-| 调整材质 | 在「柔光玻璃」中选择普通、弱光、高对比度或经典深色，并查看预览 |
+| 普通 A | 本次小米 Watch 5 eSIM 202 实测通过版本，支持通过验证的下键二次确认 |
+| 普通 Q | 通用触控版，点按确认，不依赖专用按键验证 |
+| A / Q LSPosed | 可选独立系统设置接入；本次未实机验证该接入，不需要时不要安装 |
 
-选用「记住上次滚动位置」后，即使没有打开应用，下次也会回到上次滚动停稳时选中的图标。重新排序后仍按应用匹配。若该项不可用，会从第一个可用项开始。若要回到不支持此策略的旧版本，请先切回固定首选或记住上次打开。
+同名 APK 只选一种。已有统一管理器时优先普通 A / Q，避免重复设置入口。所有包名与发行签名一致，覆盖安装保留配置。回退到 0.3.7 请用同渠道、版本码 12 的回退包；不需要卸载。
 
-## 外观与兼容性
+## 使用说明
 
-一片半透明玻璃沿屏幕弧度包住最多三枚图标。打开时整片托盘从右下方弹入，空闲超时后向右下方退场。经典深色用一条短白弧标出选中的图标。其他材质保留圆形底光。外壳、图标和高光由 Android Canvas 绘制。
+1. 安装后进入「快捷启动」，添加应用（最多 12 项）。
+2. 在系统按键设置中将下键的单击动作绑定到「快捷启动」；亮屏并解锁后按一下下键。
+3. 转动表冠或沿弧滑动，选择应用；点按任意可见图标打开。普通 A 在通过来源、映射及前台会话校验时还可在选中状态稳定后，再按一次下键确认。
+4. 点空白处、返回或等待超时收起。长按面板空白处进入设置，调整图标顺序、首选策略、材质和操作方式。
 
-0.3.4 在符合条件的 Android 12 及以上设备上尝试局部实时磨砂。弹入时玻璃和下方的模糊区域一起移动。系统合成器处理背景，应用不采集屏幕。最外圈保留原有反射。省电、系统不支持或运行过慢时使用透明玻璃。需要完全关闭磨砂可覆盖安装同签名、同版本码的 [0.3.0](https://github.com/Ghz114514/BetterMiWatch/releases/tag/v0.3.0-beta)。两版均为测试包。
+快捷启动可能因设备的按键策略、平台签名和权限不同而降级为点按模式；异常时请使用 Q 版或回退包。A 版不会拦截系统双击、长按、锁屏的安全边界。基础功能不需要联网、无障碍或常驻服务。
 
-应用要求 Android 11（API 30）及以上的手表系统，可独立运行，无需 LSPosed。兼容性取决于固件是否提供应用启动入口、下键映射和表冠滚动事件。表冠无响应时可以沿弧滑动。若图标失效，请在「管理应用」中重新选择。
+## 本次修复
 
-## 本地数据与反馈
+在小米 Watch 5 eSIM（grasslte，API 35）上，196 与 202 的预装桌面版本码分别是 601003 和 601008。旧版精确比较 601003 会拒绝后者。现在使用当前桌面的系统身份、启用状态、平台签名、权限归属与授予状态。全名和系统修复时写入的短名须严格指向 QuickEntryActivity，另核对单击包名。保留系统强制的入口签名权限、投递字段校验、会话和回焦规则、稳定选中、锁屏及提交前复核。Q 始终点按确认。未新增系统权限或静默服务。
 
-- 只查询系统允许访问的可启动应用。从系统加载名称和图标。应用内保存所选组件标识、签名摘要、安装时间、偏好以及上次打开或选中的组件。启动前复核所选组件，避免误开其他应用。
-- 配置保存在应用私有目录。应用私有缓存仅保存已选项的标准化图标，系统可回收。应用无需联网、悬浮窗或无障碍服务权限。基础功能不依赖常驻后台服务。
-- A 版在「入口诊断」中保留当前进程最近的事件，也会向系统日志输出 `QuickLaunchA` 诊断信息。报告问题时请附版本、系统大版本、操作顺序和结果，隐去账号、设备标识和通知内容。无需上传完整系统日志。
+PowerKeyCompatibilityTest 只在本地模拟已安装的包、权限和映射。配合 GateAndCacheTest、WatchFlowTest、PanelSessionTest 检查输入、生命周期、二次确认和失败关闭。没有在设备上添加系统身份、伪造按键来源或授权。196/202 的发送路径由用户本地系统镜像离线核验，用户于 2026-12-31 在 OS4.0.202.0.VOFAECNXM 实表覆盖安装普通 A 后确认下键问题已修复；其他设备、固件和独立 LSPosed 接入不在这次实测范围。本次 242 项自动化测试通过，模拟器 14 次覆盖安装保留配置；离线验证不能替代实体按键测试。
 
-## 从源码构建
+## 本地构建
 
-准备 JDK 17 或兼容的 JDK、Android SDK Platform 35 和 Build Tools 34.0.0。设置 `JAVA_HOME` 与 `ANDROID_HOME`，或在本地 `local.properties` 指定 SDK 路径。项目使用 Gradle Wrapper 8.9、Android Gradle Plugin 8.7.2 和 Kotlin 2.1.21。首次解析依赖与 Robolectric 平台测试资源需要联网。
+使用 JDK 21、Gradle 8.9、Android SDK 35、PowerShell 7。设置 JAVA_HOME 和 ANDROID_HOME。验包脚本使用 Build Tools 34.0.0 和 36.0.0。首次准备环境需要具备 Gradle、Maven 和 Robolectric 依赖。本地交付时所有依赖已缓存。
 
-在项目根目录执行以下命令。Windows 使用 `.\gradlew.bat` 代替 `./gradlew`。
+~~~powershell
+.\gradlew.bat --no-parallel :domain:test :quicklaunch:testStandaloneDebugUnitTest :quicklaunch:testProbeDebugUnitTest
+.\gradlew.bat --no-parallel :quicklaunch:assembleStandaloneBeta :quicklaunch:assembleProbeBeta :quicklaunch:lintStandaloneBeta :quicklaunch:lintProbeBeta
+.\Verify-Beta.ps1
+~~~
 
-```sh
-./gradlew :domain:test :quicklaunch:testStandaloneDebugUnitTest :quicklaunch:testProbeDebugUnitTest
-./gradlew :quicklaunch:lintStandaloneBeta :quicklaunch:lintProbeBeta
-./gradlew :quicklaunch:assembleStandaloneBeta :quicklaunch:assembleProbeBeta
-```
+可选模块另外使用原版 Xposed API 82 的编译接口。请将已核实来源的编译依赖放在工程下 `.buildenv/native014/api-82.jar`，SHA-256 必须为 `F48C635F1C7469FDEC0E00AD2EA0B7A6B2F5B55065784A35B7CA3A84615E8E25`。该依赖仅编译时使用，源码包和 Android 安装包中均不包含它。
 
-| 构建 | 默认产物 |
-| --- | --- |
-| Q | `quicklaunch/build/outputs/apk/standalone/beta/quicklaunch-standalone-beta.apk` |
-| A | `quicklaunch/build/outputs/apk/probe/beta/quicklaunch-probe-beta.apk` |
+~~~powershell
+.\gradlew.bat --no-parallel :quicklaunch:assembleStandaloneLsposed :quicklaunch:assembleProbeLsposed :quicklaunch:lintStandaloneLsposed :quicklaunch:lintProbeLsposed
+.\Verify-Beta.ps1 -Lsposed
+~~~
 
-默认 `beta` 构建启用 R8 压缩，使用开发环境的 Android 调试签名。不要提交密钥或签名密码。开发者若需持续更新自有发行包，请单独管理签名凭据。
+构建产物在 quicklaunch/build/outputs/apk。源码包不含私钥。本地测试用调试证书，覆盖已交付安装包和跨应用设置调用需要原证书。需要保留配置回退时，使用随附的同渠道 0.3.7（版本码 12）回退包，它由上次已交付源码只修改 versionCode 后签名。
 
-- [domain](domain/) 包含会话状态机、圆弧几何、表冠输入和配置模型。
-- [quicklaunch](quicklaunch/) 包含入口与面板、Canvas 绘制、应用目录、DataStore 和设置界面。
-- [tools](tools/README.md) 包含生成十二张原生透明纹理的桌面工具。可用 `java -Djava.awt.headless=true tools/BakeGlass.java` 逐像素校验资源。安装 Android Build Tools 36.0.0 后，可在 Windows 使用 PowerShell 7 运行 `./Verify-Beta.ps1` 复核两份 APK 的签名、权限、组件、资源、原生库和 DEX。
-- 本地单元与 Robolectric 测试覆盖状态、交互、配置和布局。图形测试输出位于 `quicklaunch/build/frames/`。实体下键、表冠手感、厂商窗口转场与系统升级仍需在目标固件上核验。
+## 历史测试材料
+
+quicklaunch/NATIVE_SETTINGS.md 记录 0.3.7 当时的独立设置接入。文中旧版的桌面版本判断、版本码和回退方法仅适用于当时的版本。0.3.8 使用上面的下键条件。
+
+源码归档保留上次发布的 qlhost 和它引用的三份管理器测试依赖，仍对应 0.3.7 的设置实验。它们不参与本次四个快启 APK 构建，不用于本次下键验证。没有绑定其他项目的工作副本、实机日志或固件文件。
 
 ## 许可
 
-项目原创代码按 [Apache License 2.0](LICENSE) 发布。第三方组件的许可与归属见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。本项目为独立开发，与设备厂商无隶属关系。
+原创代码采用 [Apache License 2.0](LICENSE)，第三方声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。本项目为独立开发，与设备厂商无隶属关系。旧版本技术说明见 [历史技术记录](TECHNICAL.md)。

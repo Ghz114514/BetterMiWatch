@@ -6,22 +6,19 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.RippleDrawable
 import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
-import android.text.TextUtils
 import android.util.TypedValue
 import android.view.*
 import android.widget.*
 import com.ghzzz.bmw.ql.dp
 import kotlin.math.*
 
-object Palette {
+private object Palette {
     const val TEXT = 0xfff6f7fa.toInt()
     const val MUTED = 0xffb7bdc7.toInt()
-    const val ACCENT = 0xff8df4df.toInt()
-    const val DANGER = 0xffff938d.toInt()
     const val INK = 0xff11342f.toInt()
 }
 
-/** Local lighting for settings only. The launcher panel never paints an opaque background. */
+/** The original first-run and missing-app screens, separate from the settings theme. */
 open class NightSurface(context: Context) : FrameLayout(context) {
     private val wash = Paint()
     init {
@@ -49,14 +46,13 @@ fun Context.label(textValue: String, sp: Float, color: Int = Palette.TEXT, bold:
     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
 }
 
-private fun Context.pill(primary: Boolean): Drawable {
+private fun Context.welcomePill(): Drawable {
     val fill = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-        if (primary) intArrayOf(0xffcefff5.toInt(), 0xff93f3df.toInt(), 0xff7be5d6.toInt())
-        else intArrayOf(0xd3434853.toInt(), 0xdc30343e.toInt(), 0xe021252d.toInt())).apply {
-        cornerRadius = dp(if (primary) 32f else 21f).toFloat()
-        setStroke(1, if (primary) 0xbfffffff.toInt() else 0x28ffffff)
+        intArrayOf(0xffcefff5.toInt(), 0xff93f3df.toInt(), 0xff7be5d6.toInt())).apply {
+        cornerRadius = dp(32f).toFloat()
+        setStroke(1, 0xbfffffff.toInt())
     }
-    return RippleDrawable(ColorStateList.valueOf(if (primary) 0x30000000 else 0x28ffffff), fill, null)
+    return RippleDrawable(ColorStateList.valueOf(0x30000000), fill, null)
 }
 
 class WelcomeView(context: Context, missing: Boolean, open: () -> Unit, close: () -> Unit) : NightSurface(context) {
@@ -69,7 +65,7 @@ class WelcomeView(context: Context, missing: Boolean, open: () -> Unit, close: (
         addView(context.label(if (missing) "应用不可用" else "快捷启动", 19f, bold = true))
         addView(context.label(if (missing) "重新选择已安装的应用" else "下键唤起 · 表冠切换", 12f, Palette.MUTED))
         addView(context.label(if (missing) "管理应用" else "添加应用", 16f, Palette.INK, true).apply {
-            background = context.pill(true)
+            background = context.welcomePill()
             isFocusable = true
             setOnClickListener { open() }
         })
@@ -123,120 +119,5 @@ class TrayPreview(context: Context, private val tray: Tray) : View(context) {
         canvas.translate(-center.left - center.width * .5f, -(264f + center.bottom) / 2f)
         renderer.draw(canvas, tray, 0f)
         canvas.restore()
-    }
-}
-
-class GlassRow(context: Context, title: String, detail: String?, tone: Int, primary: Boolean,
-               showImage: Boolean, val action: () -> Unit) : LinearLayout(context) {
-    val imageView: ImageView? = if (showImage) ImageView(context) else null
-    init {
-        orientation = HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = context.dp(if (detail == null) 48f else 54f)
-        val side = context.dp(if (showImage) 11f else 15f)
-        setPadding(side, context.dp(7f), side, context.dp(7f))
-        background = context.pill(primary)
-        isFocusable = true
-        contentDescription = listOfNotNull(title, detail).joinToString("，")
-        setOnClickListener { action() }
-        imageView?.let {
-            addView(it, LayoutParams(context.dp(25f),context.dp(25f)).apply { marginEnd = context.dp(7f) })
-        }
-        val group = LinearLayout(context).apply {
-            orientation = VERTICAL
-            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        }
-        val align = if (primary) Gravity.CENTER else Gravity.START or Gravity.CENTER_VERTICAL
-        group.addView(context.label(title,15f, if (primary) Palette.INK else tone, true,align).apply {
-            maxLines = 2; ellipsize = TextUtils.TruncateAt.END
-        }, LayoutParams(LayoutParams.MATCH_PARENT,LayoutParams.WRAP_CONTENT))
-        if (detail != null) group.addView(context.label(detail,11.5f, Palette.MUTED,false,align).apply {
-            maxLines = 2; ellipsize = TextUtils.TruncateAt.END
-        }, LayoutParams(LayoutParams.MATCH_PARENT,LayoutParams.WRAP_CONTENT).apply { topMargin = context.dp(2f) })
-        addView(group,LayoutParams(0,LayoutParams.WRAP_CONTENT,1f))
-    }
-    override fun getAccessibilityClassName() = Button::class.java.name
-}
-
-class RoundMenu(context: Context) : NightSurface(context) {
-    val scroller = ScrollView(context)
-    private val column = LinearLayout(context)
-    private val position = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; style = Paint.Style.STROKE }
-    private val dial = RectF()
-    private var oldSize = -1
-    init {
-        scroller.isVerticalScrollBarEnabled = false
-        scroller.overScrollMode = OVER_SCROLL_NEVER
-        column.orientation = LinearLayout.VERTICAL
-        column.gravity = Gravity.CENTER_HORIZONTAL
-        scroller.addView(column, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        addView(scroller, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        scroller.setOnScrollChangeListener { _,_,_,_,_ -> updateEdges() }
-    }
-
-    fun header(text: String) {
-        addPart(context.label(text,17f,Palette.TEXT,true).apply { isAccessibilityHeading = true }, 32f)
-    }
-    fun note(text: String) {
-        addPart(context.label(text,12f,Palette.MUTED).apply {
-            setPadding(context.dp(7f), context.dp(4f), context.dp(7f), context.dp(4f))
-        })
-    }
-    fun addPart(v: View, heightDp: Float? = null) {
-        column.addView(v, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT,
-            heightDp?.let { context.dp(it) } ?: LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = context.dp(6f)
-            })
-    }
-    fun row(title: String, detail: String? = null, tone: Int = Palette.TEXT,
-            primary: Boolean = false, icon: Boolean = false, action: () -> Unit): GlassRow {
-        val view = GlassRow(context,title,detail,tone,primary,icon,action)
-        addPart(view)
-        return view
-    }
-    override fun onMeasure(w: Int, h: Int) {
-        val side = min(MeasureSpec.getSize(w),MeasureSpec.getSize(h))
-        if (oldSize != side) {
-            oldSize = side
-            val pad = ((MeasureSpec.getSize(w) - min(side * .775f,context.dp(216f).toFloat())) * .5f).roundToInt()
-            column.setPadding(pad, (side * .104f).toInt(), pad, (side * .39f).toInt())
-        }
-        super.onMeasure(w,h)
-    }
-
-    override fun onLayout(changed: Boolean,l: Int,t: Int,r: Int,b: Int) {
-        super.onLayout(changed,l,t,r,b)
-        updateEdges()
-    }
-
-    private fun updateEdges() {
-        val half = height / 2f
-        val radius = min(width,height) * .475f
-        for (i in 0 until column.childCount) {
-            val child = column.getChildAt(i)
-            val dy = abs(child.y + child.height * .5f - scroller.scrollY - half)
-            if (dy > half + child.height * .5f) continue
-            val away = (dy + child.height * .5f).coerceAtMost(radius)
-            val chord = 2f * sqrt(max(0f,radius * radius - away * away))
-            // Keep the text legible on the approach to the centre.
-            val fit = (chord / child.width.coerceAtLeast(1)).coerceIn(.78f,1f)
-            child.scaleX = fit
-            child.scaleY = fit
-            child.alpha = (1f - max(0f,dy / radius - .65f) * 1.7f).coerceIn(.24f,1f)
-        }
-        invalidate()
-    }
-    override fun dispatchDraw(canvas: Canvas) {
-        super.dispatchDraw(canvas)
-        val max = column.height - height
-        if (max < 1) return
-        val r = min(width,height)*.5f - context.dp(3f)
-        dial.set(width*.5f-r,height*.5f-r,width*.5f+r,height*.5f+r)
-        position.strokeWidth = context.dp(2.5f).toFloat()
-        position.color = 0x45ffffff
-        canvas.drawArc(dial,-15f,30f,false,position)
-        val part = (30f*height/column.height).coerceIn(4f,30f)
-        position.color = 0xefffffff.toInt()
-        canvas.drawArc(dial,-15f + (30f-part)*scroller.scrollY/max,part,false,position)
     }
 }

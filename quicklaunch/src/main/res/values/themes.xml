@@ -8,6 +8,10 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:fontFamily">sans-serif</item>
     </style>
+    <style name="Theme.Quick.Settings">
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:colorAccent">#4788FF</item>
+    </style>
     <style name="Theme.Quick.Panel">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>

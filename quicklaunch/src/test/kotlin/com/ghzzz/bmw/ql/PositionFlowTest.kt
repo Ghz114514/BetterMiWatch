@@ -178,6 +178,24 @@ class PositionFlowTest {
         open(1)
     }
 
+    @Test fun repeatedDetentsOnlyPersistTheLastRestingSlot() {
+        open(0)
+        val before = saved().revision
+        repeat(11) {
+            turn()
+            clock.idleFor(225, TimeUnit.MILLISECONDS)
+            draw()
+            assertEquals(items[(it + 1) % items.size].component, tray.state.selected)
+        }
+        assertEquals(before, saved().revision)
+        clock.idleFor(200, TimeUnit.MILLISECONDS)
+        await("one position commit") { saved().lastSelected == items[3].component }
+        assertEquals(before + 1, saved().revision)
+        dismiss()
+        open(3)
+        assertEquals(before + 1, saved().revision)
+    }
+
     @Test fun dragPersistsItsRestingSlotAndNeverLaunches() {
         open(0)
         gesture(2, 1, 0, 0)

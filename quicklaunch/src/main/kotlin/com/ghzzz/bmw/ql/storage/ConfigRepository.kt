@@ -80,14 +80,18 @@ internal object ConfigSerializer : Serializer<Snapshot> {
     }
 
     override suspend fun readFrom(input: InputStream): Snapshot {
-        val buffer = ByteArray(128 * 1024)
+        // Most settings fit in one page. Keep the original strict 128 KiB read limit.
+        var buffer = ByteArray(4096)
         var total = 0
-        while (total < buffer.size) {
+        while (true) {
             val read = input.read(buffer, total, buffer.size - total)
-            if (read < 0) break
+            if (read < 0) return decode(buffer.copyOf(total))
             total += read
+            if (total == buffer.size) {
+                if (total == 128 * 1024) return Snapshot.Broken
+                buffer = buffer.copyOf(total * 2)
+            }
         }
-        return if (total == buffer.size) Snapshot.Broken else decode(buffer.copyOf(total))
     }
 
     override suspend fun writeTo(t: Snapshot, output: OutputStream) {

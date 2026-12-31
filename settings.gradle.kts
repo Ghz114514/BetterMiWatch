@@ -15,3 +15,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "BetterMiWatch"
 include(":domain", ":quicklaunch")
+// Test-only SDK host. Building quicklaunch never requires a running hook framework.
+include(":qlhost")

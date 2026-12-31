@@ -47,6 +47,14 @@ class GateAndCacheTest {
             candidate().putExtra(Intent.EXTRA_REFERRER, Uri.parse("android-app://android")),
             candidate().putExtra("APP_START_SOURCE", "unknown"),
             candidate().putExtra("target", "name"),
+            candidate().setAction("com.xiaomi.miwear.action.KEY_PRE_LAUNCH_CLEANUP"),
+            candidate().setPackage("another.package"),
+            candidate().setFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            candidate().setType("text/plain"),
+            candidate().apply { identifier = "unrelated" },
+            candidate().apply { clipData = android.content.ClipData.newPlainText("target", "unexpected") },
+            candidate().apply { removeExtra(LauncherGate.REASON) },
+            candidate().apply { removeExtra(LauncherGate.POWER) },
             candidate().addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY),
             candidate().setData(Uri.parse("https://example.invalid")),
             candidate().setClass(app, ArcPanelActivity::class.java),
@@ -55,6 +63,8 @@ class GateAndCacheTest {
             candidate().apply { selector = Intent(Intent.ACTION_VIEW) },
             candidate().addCategory(Intent.CATEGORY_BROWSABLE),
             candidate().putExtra(LauncherGate.POWER, false),
+            candidate().putExtra(LauncherGate.POWER, "true"),
+            candidate().putExtra(LauncherGate.REASON, "mcu_single_click_power_key"),
             candidate().putExtra(LauncherGate.REASON, "double_click_power_key")
         )
         for (test in bad) assertNotNull(LauncherGate.rejection(a, test, false))

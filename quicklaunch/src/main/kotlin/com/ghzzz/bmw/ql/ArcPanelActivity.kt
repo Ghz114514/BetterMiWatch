@@ -104,13 +104,15 @@ class ArcPanelActivity : WatchActivity(), ArcPanelView.Host {
     }
     override fun frostStatus(status: String) { services.record("FROST $status") }
 
-    override fun selectionChanged() {
+    override fun selectionChanged(afterDrag: Boolean) {
         val s = open?.machine ?: return
         val cfg = config ?: return
         if (closing || cfg.startPolicy != StartPolicy.POSITION || s.phase != Phase.READY) return
         stableCandidate = cfg.items.singleOrNull { it.component == s.selected }
         handler.removeCallbacks(commitSelection)
-        handler.postDelayed(commitSelection, 160L)
+        // A crown can keep producing distinct steps after the 120 ms settle animation.
+        // Coalesce that burst. Pause, launch and dismissal still flush immediately.
+        handler.postDelayed(commitSelection, if (afterDrag) 160L else 350L)
     }
 
     private fun flushPosition() {

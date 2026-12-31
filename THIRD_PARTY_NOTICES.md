@@ -61,3 +61,8 @@ For licenses, see the LICENSE file.
 If any software distributed with Gradle does not have an Apache 2 License, its license is explicitly listed in the
 LICENSE file.
 ```
+
+
+## 可选系统设置接入
+
+[Xposed API 82](https://api.xposed.info/) 仅用作可选模块的编译接口。本源码包未附该依赖，应用中不包含框架实现。SDK 测试宿主只使用 Android 平台组件和本项目自有绑定代码。

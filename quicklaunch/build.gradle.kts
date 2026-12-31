@@ -1,3 +1,5 @@
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     kotlin("android")
@@ -10,9 +12,9 @@ android {
         applicationId = "com.ghzzz.bmw.ql"
         minSdk = 30
         targetSdk = 35
-        // The 0.3.x transparent and frosted betas share this test batch for reversible updates.
-        versionCode = 8
-        versionName = "0.3.4"
+        // Both flavors and the local rollback builds use the same upgrade slot.
+        versionCode = 12
+        versionName = "0.3.8"
     }
 
     // The two test APKs update one another. A different applicationId would
@@ -40,7 +42,24 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+        create("lsposed") {
+            initWith(getByName("beta"))
+            // AGP 8.7 initWith does not copy the resource shrinker setting.
+            isShrinkResources = true
+            versionNameSuffix = "-lsposed"
+            proguardFile("src/lsposed/keep.pro")
+        }
+        create("lab") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".lab"
+            versionNameSuffix = "-lab"
+        }
     }
+    listOf("lsposed", "lab", "testDebug").forEach {
+        sourceSets.getByName(it).java.srcDirs("native/protocol", "src/bridge/kotlin")
+    }
+    sourceSets.getByName("lsposed").java.srcDir("native/host")
+    sourceSets.getByName("testDebug").java.srcDirs("native/host", "src/lsposed/java/com/ghzzz/bmw/ql/identity")
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -65,6 +84,8 @@ android {
 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 dependencies {
+    // No framework implementation in any APK. The supplied API is checked before compilation.
+    add("lsposedCompileOnly", files(rootProject.file(".buildenv/native014/api-82.jar")))
     implementation(project(":domain"))
     implementation("androidx.datastore:datastore:1.1.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
@@ -72,3 +93,17 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
 }
+
+val verifyHookSdk by tasks.registering {
+    val sdk = rootProject.file(".buildenv/native014/api-82.jar")
+    inputs.file(sdk)
+    doLast {
+        val hash = MessageDigest.getInstance("SHA-256").digest(sdk.readBytes())
+        check(hash.joinToString("") { "%02X".format(it) } ==
+            "F48C635F1C7469FDEC0E00AD2EA0B7A6B2F5B55065784A35B7CA3A84615E8E25") {
+            "Use the original compile-only Xposed API 82 jar."
+        }
+    }
+}
+tasks.matching { it.name.startsWith("pre") && it.name.endsWith("LsposedBuild") }
+    .configureEach { dependsOn(verifyHookSdk) }

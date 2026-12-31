@@ -1,3 +1,5 @@
+> 历史记录：以下内容对应 0.3.4 / OS4.0.196 的旧验证范围。0.3.8 下键校验已移除桌面版本硬锁，使用系统身份、签名、权限和映射校验；当前版本请见 [README](README.md)。
+
 # 快捷启动的实现和验证范围
 
 [返回使用说明](README.md) · [数据模型和状态机](domain/src/main/kotlin/com/ghzzz/bmw/ql/domain/) · [Android 实现](quicklaunch/src/main/kotlin/com/ghzzz/bmw/ql/)
