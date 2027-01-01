@@ -8,10 +8,6 @@
 | --- | --- | --- | --- |
 | [Kotlin Standard Library](https://github.com/JetBrains/kotlin) | 2.1.21 | Kotlin 运行时 | Apache-2.0 |
 | [kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines) | 1.9.0 | Core、Android 协程调度 | Apache-2.0 |
-| [AndroidX DataStore](https://developer.android.com/jetpack/androidx/releases/datastore#1.1.7) | 1.1.7 | DataStore、Core 及其适配器。原生库 `libdatastore_shared_counter.so` 随 DataStore 提供 | Apache-2.0 |
-| [AndroidX CustomView](https://developer.android.com/jetpack/androidx/releases/customview) | 1.1.0 | 自绘视图的无障碍支持 | Apache-2.0 |
-| [AndroidX](https://cs.android.com/androidx/platform/frameworks/support) | Core 1.3.0、Lifecycle Runtime 2.0.0、VersionedParcelable 1.1.0 | Android 平台兼容组件 | Apache-2.0 |
-| [Okio](https://github.com/square/okio/) | 3.4.0 | DataStore 的传递依赖 | Apache-2.0 |
 
 ## 构建与测试
 
@@ -24,12 +20,11 @@
 | [Hamcrest Core](https://github.com/hamcrest/JavaHamcrest) | 1.3 | JUnit 测试依赖 | [BSD-3-Clause](https://opensource.org/license/bsd-3-clause) |
 | [Robolectric](https://github.com/robolectric/robolectric) | 4.14.1 | 本地 Android 行为与图形测试 | [MIT](https://opensource.org/license/mit) |
 
-查看具体构建变体的依赖树，可在仓库根目录运行以下命令。
+查看管理器的依赖树，可在仓库根目录运行：
 
 ```sh
-./gradlew :quicklaunch:dependencies --configuration standaloneBetaRuntimeClasspath
-./gradlew :quicklaunch:dependencies --configuration probeBetaRuntimeClasspath
-./gradlew :quicklaunch:dependencies --configuration standaloneDebugUnitTestRuntimeClasspath
+./gradlew -p manager :app:dependencies --configuration betaRuntimeClasspath
+./gradlew -p manager :app:dependencies --configuration lsposedRuntimeClasspath
 ```
 
 Android SDK、构建工具与测试所需的 Android 平台文件由开发环境另行提供或下载，适用各自的许可。用户设备上的第三方应用图标由系统在本地提供，其权利归各自权利人所有。

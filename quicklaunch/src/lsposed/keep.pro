@@ -1,4 +1,0 @@
--keep class com.ghzzz.bmw.ql.nativeprefs.QuickSettingsHook { *; }
--keep class com.ghzzz.bmw.ql.nativeprefs.QuickSettingsHook$* { *; }
--keep class com.ghzzz.bmw.ql.nativeprefs.** extends android.os.ResultReceiver { *; }
--keepnames class com.ghzzz.bmw.ql.QuickReviewActivity

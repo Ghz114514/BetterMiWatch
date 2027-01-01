@@ -1,6 +1,6 @@
 # 架构与功能边界
 
-`manager/app` 为管理器应用，`manager/contract` 描述模块入口与状态；`manager/native/{host,protocol}` 是本项目针对既有设置入口编写的反射绑定/消息协议，而不是设备厂商源码。SDK 测试宿主仅在本地模拟存在的接口。`quicklaunch` 与 `domain` 保持独立构建，管理器复用快启源代码中的 AttachGuard 防护而不复制两套入口。
+`manager/app` 为管理器应用，`manager/contract` 描述模块入口与状态；`manager/native/{host,protocol}` 是本项目针对既有设置入口编写的反射绑定/消息协议，而不是设备厂商源码。SDK 测试宿主仅在本地模拟存在的接口。[独立快启](https://github.com/Ghz114514/BetterMiWatch-QuickLaunch) 另行维护。本仓库在 `manager/native/compat/` 保留拆分前字节相同的项目自有 AttachGuard；管理器构建不读取快启 checkout，设置身份校验保持不变。
 
 ## 作用域
 
