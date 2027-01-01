@@ -60,21 +60,21 @@ class OtaActivity:Activity(){
         val c=runCatching{OtaWatch.charge(this)}.getOrNull()
         val wifi=runCatching{OtaWatch.wifi(this)!=null}.getOrDefault(false)
         page=RoundPage(this).apply{
-            heading("系统自主更新器")
-            note("实验 · 手表端官方下载与原生更新")
+            heading("系统手动更新")
+            note("手表端固件下载与更新 · 实验版")
             note("当前 "+device.device()+" / "+device.current(),accent=true)
-            note("充电≥50%及真实Wi-Fi才允许下载。离开或锁屏暂停，支持符合条件的断点续传。")
+            note("保持充电、电量 ≥50% 并连接 Wi-Fi。离开或锁屏会暂停下载，可续传。")
             if(c!=null)note("电量 "+c.percent+"% · "+(if(c.plugged)"已充电连接" else "未连接电源")+" · "+(if(wifi)"Wi-Fi 可用"else "Wi-Fi 未验证"),gap=4)
             status=note(message,accent=true,gap=6)
             if(busy){
                 if(download!=null)button("暂停下载",danger=true){download?.stop();message="正在暂停，请稍候";status.text=message}
             }
-            note("只接受小米官方 grasslte CDN 链接；不会跟随任何重定向。更新需要已授权 Root。")
+            note("支持小米 Watch 5 eSIM 官方固件链接，安装需 Root 授权。")
             button("刷新系统更新状态",action=if(!busy&&supported){{readApplyStatus()}}else null)
             link=urlField(entered,!busy&&supported)
             button("下载 / 续传",action=if(!busy&&supported){{ reviewDownload() }}else null)
             button("选择手表本地 ZIP",action=if(!busy&&supported){{ selectDocument() }}else null)
-            if(!supported)note("当前设备不是 grasslte，下载/预检已禁用。")
+            if(!supported)note("当前机型暂不支持此更新流程。")
             val files=OtaFiles.completed(this@OtaActivity)
             if(files.isNotEmpty()){
                 note("已下载的本地固件",accent=true)
@@ -92,7 +92,7 @@ class OtaActivity:Activity(){
                     button("清理此断点",action=if(!busy){{reviewDiscard(name)}}else null)
                 }
             }
-            note("更新沿用已经验证的手表本地原包流程，避免重复大载荷 SHA。原生引擎验证签名和适用性；提交后可离开页面，仅刷新状态，不自动重试、切槽或重启。外部选择的 ZIP 只读预览；安装请使用内置官方下载器，以保障 MCU 与 care_map 来源。")
+            note("系统更新引擎负责签名及适用性验证。提交后可离开页面，返回查看状态。外部 ZIP 仅供预览，安装请使用内置官方下载器。完成后按提示正常重启；失败时不要重复提交。")
         }
         setContentView(page);page.requestFocus()
     }

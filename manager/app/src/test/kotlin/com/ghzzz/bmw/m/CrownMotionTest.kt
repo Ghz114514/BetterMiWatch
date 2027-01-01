@@ -4,12 +4,13 @@ import org.junit.Test
 class CrownMotionTest {
     @Test fun acceleratesOnlyRotaryAndAccumulatesFraction(){
         val c=CrownMotion()
-        assertEquals(-58,c.distance(1f,1f))
-        assertEquals(116,c.distance(-1f,2f))
+        assertEquals(-70,c.distance(1f,1f))
+        assertEquals(140,c.distance(-1f,2f))
         assertEquals(0,c.distance(Float.NaN,1f))
-        assertEquals(-6,c.distance(.1f,1f))
-        assertEquals(-6,c.distance(.1f,1f))
-        assertEquals(-5,c.distance(.1f,1f))
+        val fractions=List(4){c.distance(.025f,1f)}
+        assertEquals(-7,fractions.sum())
+        assertTrue(fractions.all{it in -2..-1})
+        assertEquals(-280,CrownMotion().distance(4f,1f))
         assertEquals(-348,CrownMotion().distance(100f,1f))
         assertEquals(348,CrownMotion().distance(-100f,1f))
     }

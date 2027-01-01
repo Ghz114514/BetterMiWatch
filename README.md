@@ -14,7 +14,7 @@
 
 ## 安装与版本
 
-当前公开管理器源码为 **0.1.24-experimental**。这不是完整稳定版；各功能的适配进度与使用方式见 [管理器说明](manager/README.md)。
+[下载 1.0.0（公开测试版）](https://github.com/Ghz114514/BetterMiWatch/releases)。各功能的适配进度与使用方式见 [管理器说明](manager/README.md)。
 
 快启已经独立成仓库，可以单独运行。此前的 [v0.3.8-beta](https://github.com/Ghz114514/BetterMiWatch/releases/tag/v0.3.8-beta)、[v0.3.4-beta](https://github.com/Ghz114514/BetterMiWatch/releases/tag/v0.3.4-beta) 等发行版仍保留原链接。
 

@@ -4,20 +4,23 @@ import android.app.Activity
 import android.content.ComponentName
 import android.content.SharedPreferences
 import android.os.Bundle
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.view.InputDevice
+import android.window.OnBackInvokedDispatcher
 import android.view.MotionEvent
 import android.widget.Toast
-import kotlin.math.roundToInt
 
 /** Explicit multi-selection; a save never changes the running Home. */
 class ProjectionSettingsActivity : Activity() {
     private lateinit var page: RoundPage
+    private lateinit var navigation: ProjectionNavigation
+    private var resumeOffset = 0
     private var active=false
     private var dialog:RoundConfirmDialog?=null
     private val consent=ReloadConsent()
     private var choices=emptyList<ProjectionConfig.Candidate>()
+    private var inventory=VisibleLauncherInventory()
     private val main=Handler(Looper.getMainLooper())
     private var refreshAtTop=false
     private val refresh=Runnable {
@@ -36,7 +39,20 @@ class ProjectionSettingsActivity : Activity() {
     override fun onCreate(state:Bundle?) {
         super.onCreate(state)
         if(!BuildConfig.HOME_EXPERIMENT){finish();return}
-        show()
+        navigation = ProjectionNavigation(state)
+        resumeOffset = navigation.initialOffset
+        if (Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { backPage() }
+        }
+        page = RoundPage(this).apply {
+            heading(if (navigation.editing) "管理隐藏应用" else "隐藏桌面应用")
+            note("正在检查已有设置")
+        }
+        setContentView(page)
+    }
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (::navigation.isInitialized && ::page.isInitialized) navigation.save(outState, page.scrollY)
     }
     override fun onResume(){
         super.onResume()
@@ -44,9 +60,11 @@ class ProjectionSettingsActivity : Activity() {
         active=true
         ProjectionConfig.listen(this,changes)
         choices=ProjectionConfig.choices(this)
-        show()
+        inventory=VisibleLauncherInventory.read(packageManager, choices)
+        show(resumeOffset)
     }
     override fun onPause(){
+        if (::page.isInitialized) resumeOffset = page.scrollY
         active=false
         main.removeCallbacks(refresh);refreshAtTop=false
         ProjectionConfig.unlisten(this,changes)
@@ -57,68 +75,47 @@ class ProjectionSettingsActivity : Activity() {
     }
     private fun busy()=ScopeReloadClient.busy||RootReloadClient.busy
     private fun show(offset:Int=0) {
-        val state=ProjectionConfig.snapshot(this)
-        val selected=state.entries().associateBy { it.component() }
-
-        page=RoundPage(this).apply {
-            heading("隐藏桌面应用")
-            if(BuildConfig.HOME_RELOAD_UI&&state.pending()) {
-                button("重载桌面",danger=true,
-                    action=if(!busy()&&ScopeReloadClient.enabled(ReloadTarget.HOME)) {{ reviewReload() }} else null)
-                note(when {
-                    busy()->"正在等待重载结果，请勿重复操作"
-                    state.rootConfirmedCurrent()->"旧进程已确认退出，当前修订尚未确认。请先返回桌面，稍后再查看。"
-                    ScopeReloadClient.acceptedRevision(state.revision())->"已受理；尚未确认旧进程退出或新进程读取。请返回桌面后查看。"
-                    else->"已保存新配置 · 待重载桌面"
-                },gap=5)
-                if(!ScopeReloadClient.enabled(ReloadTarget.HOME))
-                    note("当前未提供已注入桌面重载入口，不能在此直接重载。")
-            } else if(BuildConfig.HOME_RELOAD_UI&&state.revision()>0) {
-                note("已确认旧进程退出，并向新的桌面进程提供当前配置；隐藏效果请在桌面检查。",accent=true,gap=6)
-            }
-            row("启用隐藏桌面应用",when {
-                !state.coherent()->"配置不确定 · 安全全显"
-                state.enabled()->"已开启 · 重载后生效"
-                else->"已关闭 · 保留已选名单"
-            },checked=state.enabled()&&state.coherent(),
-                action=if(busy()||!state.coherent()||!state.enabled()&&!state.valid())null else {{ confirmMaster(!state.enabled()) }})
-            note("已选 "+selected.size+" 项 · "+if(state.enabled()&&state.coherent())
-                "存在实际隐藏项时，桌面仅可浏览；编辑顺序请关闭隐藏并重载。"
-                else "关闭隐藏不影响已保存的名单，重载后图标可恢复显示。")
-            if(!state.valid())note(if(state.legacyConflict())"旧版本曾修改有效名单，当前停止过滤。请明确选择保留哪份名单。"
-                else "存在无法验证的配置或应用身份。重载后默认全显；开启前请移除失效项或清空。",accent=true)
-            if(state.legacyConflict()){
-                button("保留本版名单",action=if(busy())null else {{ confirmLegacy(false) }})
-                if(ProjectionConfig.legacyChoiceAvailable(this@ProjectionSettingsActivity))
-                    button("采用旧版名单",action=if(busy())null else {{ confirmLegacy(true) }})
-            }
-            row("清空隐藏名单","删除所有已选应用；不同于关闭隐藏总开关",
-                action=if(busy()||selected.isEmpty()&&state.valid())null else {{ confirmClear() }})
-            val candidates=choices.associateBy { it.component() }
-            val chosen=state.entries().sortedBy { candidates[it.component()]?.label()?.lowercase()?:it.component().packageName }
-            if(chosen.isNotEmpty()){
-                note("已选择 · 左滑或长按可打开",accent=true)
-                for(entry in chosen){
-                    val item=candidates[entry.component()]
-                    val subtitle=if(item==null||entry.signer()==null)"身份或应用不可用 · 点击取消"
-                        else if(OwnProjectionRoutes.QUICK.equals(entry.component().packageName))"左滑打开快启设置" else if(!state.enabled())"已保存 · 左滑打开" else if(state.pending())"待重载 · 左滑打开" else "配置已选 · 左滑打开"
-                    row(item?.label()?:entry.component().packageName,subtitle,checked=true,
-                        secondary=if(item!=null&&entry.signer()!=null&&!busy()){{open(entry)}}else null,
-                        action=if(busy()||!state.coherent())null else {{toggle(entry.component())}})
-                }
-            }
-            note("其他应用",accent=true)
-            val remaining=choices.filter { !selected.containsKey(it.component()) }
-            if(remaining.isEmpty())note("没有其他可安全选择的普通应用")
-            for(item in remaining){
-                row(item.label(),item.component().packageName,checked=false,
-                    action=if(busy()||!state.valid())null else {{toggle(item.component())}})
-            }
-            note("名单不等于实际桌面状态。未注入或配置不可用时默认显示全部。关闭隐藏并重载即可恢复原生编辑，不必清空名单。")
+        val state = ProjectionConfig.snapshot(this)
+        val apps = ProjectionUiList(state, choices, inventory)
+        val busyNow = busy()
+        val actions = ProjectionActions(
+            master = ::confirmMaster,
+            reload = ::reviewReload,
+            manage = ::enterManagement,
+            launch = ::open,
+            toggle = ::toggle,
+            clear = ::confirmClear,
+            legacy = ::confirmLegacy,
+            back = ::backPage
+        )
+        val next = RoundPage(this).apply {
+            if (navigation.editing) projectionEditor(state, apps, busyNow,
+                state.legacyConflict() && ProjectionConfig.legacyChoiceAvailable(this@ProjectionSettingsActivity), actions)
+            else projectionHome(state, apps, busyNow, BuildConfig.HOME_RELOAD_UI,
+                ScopeReloadClient.enabled(ReloadTarget.HOME),
+                ScopeReloadClient.acceptedRevision(state.revision()), actions)
         }
-        setContentView(page)
-        page.requestFocus()
-        if(offset>0)page.post{page.scrollTo(0,offset)}
+        page = next
+        setContentView(next)
+        next.requestFocus()
+        if (offset > 0) next.post { if (page === next) next.scrollTo(0, offset) }
+    }
+    private fun enterManagement() {
+        if (!foreground() || dialog?.isShowing == true) return
+        main.removeCallbacks(refresh)
+        refreshAtTop = false
+        navigation.enter(page.scrollY)
+        show()
+    }
+    @Deprecated("Pre-33 back navigation")
+    override fun onBackPressed() = backPage()
+    private fun backPage() {
+        if (dialog?.isShowing == true) { dialog?.dismiss(); return }
+        if (!::navigation.isInitialized) { finish(); return }
+        main.removeCallbacks(refresh)
+        refreshAtTop = false
+        val offset = navigation.back(hasProjectionApplyPending(ProjectionConfig.snapshot(this)))
+        if (offset == null) finish() else show(offset)
     }
     private fun foreground()=active&&!isFinishing&&hasWindowFocus()&&reloadUnlocked(this)
     private fun toggle(component:ComponentName){
@@ -201,18 +198,18 @@ class ProjectionSettingsActivity : Activity() {
     }
     private fun reviewReload(){
         val enabled=ScopeReloadClient.enabled(ReloadTarget.HOME)
-        if(!ProjectionConfig.snapshot(this).pending()||!consent.review(enabled,foreground(),busy()))return
+        if(!hasProjectionApplyPending(ProjectionConfig.snapshot(this))||!consent.review(enabled,foreground(),busy()))return
         val d=RoundConfirmDialog(this,"重载桌面？",
             "仅请求已注入的小米桌面主进程自行退出。无需Root。受理不代表退出；只有旧进程实际退出后新桌面读取当前配置，才能消除待重载提示。",
             "确认重载") { current ->
             val visible=active&&!isFinishing&&current.isShowing&&current.window?.decorView?.hasWindowFocus()==true&&
-                reloadUnlocked(this)&&ProjectionConfig.snapshot(this).pending()
+                reloadUnlocked(this)&&hasProjectionApplyPending(ProjectionConfig.snapshot(this))
             val ok=consent.confirm(enabled,visible,busy())
             current.dismiss()
             if(ok){
                 val changed={
                     if(active&&!isFinishing){
-                        show()
+                        requestRefresh(top = !navigation.editing)
                         if(!busy()){
                             val message=ScopeReloadClient.label(ReloadTarget.HOME)
                             Toast.makeText(this,message,Toast.LENGTH_SHORT).show()

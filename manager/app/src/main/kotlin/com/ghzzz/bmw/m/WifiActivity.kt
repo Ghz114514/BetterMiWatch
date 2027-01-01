@@ -104,7 +104,7 @@ class WifiActivity : Activity() {
         loadingChannels = if (snapshot == null) readingChannels else null
         page = RoundPage(this).apply {
             heading("5 GHz Wi-Fi")
-            note("只读诊断 · 不提供频段切换", accent = true)
+            note("频段诊断 · 不提供频段切换", accent = true)
             if (snapshot == null) {
                 note(if (readingChannels) "正在读取信道统计" else "正在读取系统状态")
                 return@apply
@@ -123,7 +123,7 @@ class WifiActivity : Activity() {
                     note("2.4 GHz · 对照", accent = true)
                     note("系统允许 · " + report.allowed24.display { "$it 个" }, gap = 5)
                     note("当前可用 · " + report.usable24.display { "$it 个" }, gap = 3)
-                    note("系统信道结果不等于实际关联成功；扫描记录可能已过期")
+                    note("扫描结果可能已过期，不代表实际连接成功。")
                 }
             }
             note("设备诊断", accent = true, gap = 15)
@@ -137,7 +137,7 @@ class WifiActivity : Activity() {
                 }
             }, gap = 3)
             note("当前关联 · " + snapshot.linkMHz.display { "$it MHz" }, gap = 3)
-            note("框架资源本身可返回支持，并非芯片能力证据。已取证的202 设置本来请求双频扫描；驱动实测全禁用 5 GHz，不能据此判断整机射频支持。")
+            note("系统框架声明支持不等于硬件可用。当前固件的驱动未开放 5 GHz 信道。")
             if (snapshot.framework != Reading.Missing(Unavailable.NO_RADIO) &&
                 snapshot.framework != Reading.Missing(Unavailable.NO_SERVICE)) {
                 if (Build.VERSION.SDK_INT >= 34) {
@@ -148,7 +148,7 @@ class WifiActivity : Activity() {
                 }
             }
             note("驱动信道", accent = true, gap = 15)
-            note("手动 Root 只读查询，不扫描、不改频段。驱动可能只报告所有模式，而非 STA。")
+            note("通过 Root 读取驱动信道，不改动频段。")
             if (rootBusy) note("等待 Root 授权及信道输出")
             rootResult?.let { r ->
                 fun bandText(b: WifiRootRead.Band?) = b?.let {
@@ -157,7 +157,7 @@ class WifiActivity : Activity() {
                 note("2.4 GHz · " + bandText(r.low), gap = 4)
                 note("5 GHz · " + bandText(r.high), gap = 3)
                 if ((r.low?.count ?: 0) > 0 && r.high?.count == 0)
-                    note("实际驱动未提供可用 5 GHz 信道，设置开关无法解决。")
+                    note("驱动未提供可用的 5 GHz 信道。")
             }
             if (!rootBusy) button("Root 检查驱动信道") { readRoot(snapshot) }
             note("实机进一步核查（不自动执行）", accent = true, gap = 15)

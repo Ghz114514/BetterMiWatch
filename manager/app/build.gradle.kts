@@ -18,8 +18,8 @@ android {
         applicationId = "com.ghzzz.bmw.m"
         minSdk = 30
         targetSdk = 35
-        versionCode = 10
-        versionName = if (homeMulti) "0.1.24-experimental" else if (homeReloadUi) "0.1.16-experimental" else if (homeClickTrace) "0.1.15-experiment-probe" else if (homeExperiment) "0.1.14-experimental" else if (homeProbe) "0.1.13-probe" else "0.1.9"
+        versionCode = 11
+        versionName = "1.0.0"
         buildConfigField("boolean", "SETTINGS_ENTRY", "false")
         buildConfigField("boolean", "HOME_PROBE", "false")
         buildConfigField("boolean", "HOME_EXPERIMENT", "false")

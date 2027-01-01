@@ -28,8 +28,8 @@ class ManagerActivity : Activity() {
     /** Read-only shortcut state is refreshed with module state, off the UI thread. */
     private data class ShortcutRoutes(
         val developer: Boolean = false,
-        val baka: InstalledShortcut.Route? = null,
-        val dirty: InstalledShortcut.Route? = null
+        val baka: InstalledShortcut.Availability = InstalledShortcut.Availability(),
+        val dirty: InstalledShortcut.Availability = InstalledShortcut.Availability()
     )
     private var shortcuts = ShortcutRoutes()
     private val shortcutPackages = setOf(InstalledShortcut.BAKASU, InstalledShortcut.WEAR_DIRTY_FRAG,
@@ -155,8 +155,8 @@ class ManagerActivity : Activity() {
                 val pm = packageManager
                 modules to ShortcutRoutes(
                     DeveloperSettingsRoute.resolve(pm) != null,
-                    InstalledShortcut.resolve(pm, InstalledShortcut.BAKASU),
-                    InstalledShortcut.resolve(pm, InstalledShortcut.WEAR_DIRTY_FRAG)
+                    InstalledShortcut.inspect(pm, InstalledShortcut.BAKASU),
+                    InstalledShortcut.inspect(pm, InstalledShortcut.WEAR_DIRTY_FRAG)
                 )
             }
             // Recheck on every resume. Only retain the view when its captured Scan values
@@ -214,22 +214,31 @@ class ManagerActivity : Activity() {
                 brand()
                 heading(getString(R.string.app_name), true)
                 fun installedShortcut(title: String, fullTitle: String, pkg: String, fallback: Int,
-                                      route: InstalledShortcut.Route?): RoundShortcut {
-                    val drawable=route?.let {
+                                      availability: InstalledShortcut.Availability): RoundShortcut {
+                    val route = availability.route
+                    val project = ShortcutProject.find(pkg)?.takeIf { availability.missing }
+                    val drawable = route?.let {
                         try { packageManager.getActivityIcon(it.component) } catch (_: RuntimeException) { null }
                         catch (_: android.content.pm.PackageManager.NameNotFoundException) { null }
                     }
-                    return RoundShortcut(title,
-                        if(route==null) "$fullTitle，未安装或公开入口不可用" else "$fullTitle，打开 · "+route.actualLabel,
-                        fallback, drawable,
-                        action=if(route==null)null else {{
+                    val summary = when {
+                        route != null -> "打开 · " + route.actualLabel
+                        project != null -> "未安装 · 查看项目"
+                        else -> "公开入口不可用"
+                    }
+                    return RoundShortcut(title, "$fullTitle，$summary", fallback, drawable,
+                        action = if (route == null && project == null) null else { {
                             opening?.cancel()
-                            if(active&&hasWindowFocus()&&reloadUnlocked(this@ManagerActivity)){
-                                val intent=InstalledShortcut.open(packageManager,pkg,route)
-                                if(intent==null)message("应用入口已变化")
-                                else try{startActivity(intent)}catch(_:RuntimeException){message("系统未允许打开该应用")}
+                            if (active && hasWindowFocus() && reloadUnlocked(this@ManagerActivity)) {
+                                val pm = packageManager
+                                val next = if (route != null) InstalledShortcut.open(pm, pkg, route)
+                                else if (project != null && InstalledShortcut.inspect(pm, pkg).missing)
+                                    ShortcutProjectActivity.route(this@ManagerActivity, project)
+                                else null
+                                if (next == null) message("应用入口已变化")
+                                else try { startActivity(next) } catch (_: RuntimeException) { message("系统未允许打开该入口") }
                             }
-                        }})
+                        } })
                 }
                 val dev=RoundShortcut("开发者",if(shortcuts.developer)"开发者选项，原生系统设置" else "开发者选项，当前系统入口不可用",
                     R.drawable.ic_shortcut_developer,
@@ -272,19 +281,19 @@ class ManagerActivity : Activity() {
             }
             if (managing) scopeReloadRow()
             if (!managing) section("系统功能", gap = 20)
-            if (!managing) row("系统自主更新器", "下载与原生更新") {
+            if (!managing) row("系统手动更新", "下载与原生更新", R.drawable.ic_system_update) {
                 opening?.cancel()
                 if (active && hasWindowFocus()) startActivity(Intent(this@ManagerActivity, OtaActivity::class.java))
             }
-            if (!managing) row("自动亮度", "光感与模式 · 只读诊断") {
+            if (!managing) row("自动亮度", "光感与亮度状态", R.drawable.ic_brightness) {
                 opening?.cancel()
                 if (active && hasWindowFocus()) startActivity(Intent(this@ManagerActivity, BrightnessActivity::class.java))
             }
-            if (!managing) row("5 GHz Wi-Fi", "信道与框架声明 · 只读", R.drawable.ic_wifi) {
+            if (!managing) row("5 GHz Wi-Fi", "频段与信道诊断", R.drawable.ic_wifi) {
                 opening?.cancel()
                 if (active && hasWindowFocus()) startActivity(Intent(this@ManagerActivity, WifiActivity::class.java))
             }
-            if (!managing && BuildConfig.HOME_EXPERIMENT) row("隐藏桌面应用", "实验 · 多选，手动重载") {
+            if (!managing && BuildConfig.HOME_EXPERIMENT) row("隐藏桌面应用", "整理桌面显示", R.drawable.ic_hidden_apps) {
                 opening?.cancel()
                 if (active && hasWindowFocus()) startActivity(Intent(this@ManagerActivity, ProjectionSettingsActivity::class.java))
             }
@@ -296,6 +305,10 @@ class ManagerActivity : Activity() {
                     managing = true
                     render(0)
                 }
+            }
+            if (!managing) row("关于") {
+                opening?.cancel()
+                if (active && hasWindowFocus()) startActivity(Intent(this@ManagerActivity, AboutActivity::class.java))
             }
         }
         page = newPage
@@ -319,19 +332,19 @@ class ManagerActivity : Activity() {
         if (ScopeReloadClient.enabled(ReloadTarget.HOME)) {
             row("重启作用域 · 桌面", ScopeReloadClient.label(ReloadTarget.HOME),
                 action = if (busy) null else { { reviewScopeReload(ReloadTarget.HOME) } })
-            note("精确自重启 · 仅已注入主进程（优先）")
+            note("优先使用应用重启")
         } else note("小米设置 · 仅已加载的主进程\n不会重启手表或其他应用")
         if (RootReloadClient.enabled(ReloadTarget.SETTINGS)) {
             row("Root 重启 · 设置", RootReloadClient.label(ReloadTarget.SETTINGS),
                 action = if (busy) null else { { reviewScopeReload(ReloadTarget.SETTINGS,true) } })
             row("Root 重启 · 桌面", RootReloadClient.label(ReloadTarget.HOME),
                 action = if (busy) null else { { reviewScopeReload(ReloadTarget.HOME,true) } })
-            note("未加载 Hook 时使用 Root 精确重载。安全校验失败则不执行，绝不强停整包、按 UID 杀进程。首次需正常 su 授权。")
+            note("Hook 未加载时可尝试 Root 重启指定进程，首次需授权。")
         }
         when (ScopeReloadClient.status) {
-            ReloadStatus.ACCEPTED -> note("请重新打开对应页面。\n已受理不代表新进程已验证。")
+            ReloadStatus.ACCEPTED -> note("请重新打开对应页面，确认重启结果。")
             ReloadStatus.NOT_ACCEPTED, ReloadStatus.TIMEOUT, ReloadStatus.UNAVAILABLE,
-            ReloadStatus.ERROR -> note("可能未加载新版 Hook。\n先打开相应页面再重试；若仍未注入，请手动重启手表。")
+            ReloadStatus.ERROR -> note("先打开对应页面再试。如仍未注入，请重启手表。")
             else -> Unit
         }
     }
@@ -424,8 +437,8 @@ class ManagerActivity : Activity() {
         if (spec == WristBack.spec) {
             note("关闭入口不影响腕返运行")
             if (issue == Status.READY) {
-                row("检查无障碍", wristAccess?.label ?: "仅读取启用列表") { checkWristAccess() }
-                note("授权请在腕返中确认\n服务连接与手势状态未知\n跨应用返回需实测", gap = 6)
+                row("检查无障碍", wristAccess?.label ?: "无障碍状态") { checkWristAccess() }
+                note("请在腕返中授权并测试返回手势。", gap = 6)
             }
             note("WristBack · @valorubk")
         } else if (spec == QuickLaunch.spec && scan.installed != null) {

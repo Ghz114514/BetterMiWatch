@@ -79,7 +79,15 @@ class ResumeTest {
         }
         refreshed()
         val old = content.getChildAt(0)
-        assertFalse(shortcut(old)!!.isEnabled)
+        ctl.windowFocusChanged(true)
+        shadowOf(a.getSystemService(android.os.PowerManager::class.java)!!).setIsInteractive(true)
+        shadowOf(a.getSystemService(android.app.KeyguardManager::class.java)!!).setIsDeviceLocked(false)
+        assertTrue(shortcut(old)!!.isEnabled)
+        assertTrue(shortcut(old)!!.contentDescription.contains("未安装"))
+        assertTrue(shortcut(old)!!.performClick())
+        val missing = shadowOf(a).nextStartedActivity
+        assertEquals(ShortcutProjectActivity::class.java.name, missing.component?.className)
+        assertEquals(InstalledShortcut.BAKASU, missing.getStringExtra(ShortcutProjectActivity.PROJECT))
         ctl.pause()
         val pkg = InstalledShortcut.BAKASU
         val actual = ActivityInfo().apply {
@@ -107,8 +115,31 @@ class ResumeTest {
         refreshed()
         val current = content.getChildAt(0)
         assertNotSame(old, current)
+        ctl.windowFocusChanged(true)
         assertTrue(shortcut(current)!!.isEnabled)
+        assertFalse(shortcut(current)!!.contentDescription.contains("未安装"))
+        assertTrue(shortcut(current)!!.performClick())
+        val installed = shadowOf(a).nextStartedActivity
+        assertEquals(Intent.ACTION_MAIN, installed.action)
+        assertEquals(actual.name, installed.component?.className)
+        assertNull(installed.extras)
+        val update = findDescription(current, "系统手动更新，下载与原生更新")
+        assertNotNull(update)
+        assertTrue(update!!.performClick())
+        assertEquals(OtaActivity::class.java.name, shadowOf(a).nextStartedActivity.component?.className)
+        val about = findDescription(current, "关于")
+        assertNotNull(about)
+        assertTrue(about!!.performClick())
+        assertEquals(AboutActivity::class.java.name, shadowOf(a).nextStartedActivity.component?.className)
         ctl.pause().stop().destroy()
+    }
+
+    private fun findDescription(view: View, description: String): View? {
+        if (view.contentDescription?.toString() == description) return view
+        if (view is ViewGroup) for (i in 0 until view.childCount) {
+            findDescription(view.getChildAt(i), description)?.let { return it }
+        }
+        return null
     }
 
     @Test fun firstWifiResumeRetainsTheLoadingPage() {

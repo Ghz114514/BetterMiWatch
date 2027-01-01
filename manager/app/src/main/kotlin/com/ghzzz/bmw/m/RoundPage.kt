@@ -212,6 +212,20 @@ internal class RoundPage @JvmOverloads constructor(context: Context, home: Boole
         add(v, (rowWidth * .89f).toInt(), gap)
         return v
     }
+    /** A centered QR square inside the circular safe width; optional tap opens its larger viewer. */
+    fun codePreview(bitmap: android.graphics.Bitmap, description: String, open: () -> Unit) {
+        val square = context.dp((diameter * .69f).roundToInt())
+        val image = ImageView(context).apply {
+            setImageBitmap(bitmap)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = description + "，点击放大"
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+            isFocusable = true
+            setOnClickListener { open() }
+        }
+        add(image, square, 12, square)
+    }
+
     fun urlField(value:String,enabled:Boolean=true):EditText{
         val field=EditText(context).apply{
             inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS

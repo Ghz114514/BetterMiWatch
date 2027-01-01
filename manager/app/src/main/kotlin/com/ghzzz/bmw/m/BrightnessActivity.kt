@@ -33,18 +33,18 @@ class BrightnessActivity : Activity() {
         super.onCreate(savedInstanceState)
         page = RoundPage(this).apply {
             heading("自动亮度诊断")
-            note("只读诊断 · 不修改亮度", accent = true)
+            note("光感与亮度诊断", accent = true)
             settingsLabel = note("系统亮度设置 · 读取中")
             sampleLabel = note("未开始测量")
             measureButton = button("开始 20 秒测量") {
                 if (active != null) finishMeasurement("已取消") else beginMeasurement()
             }
-            note("仅亮屏前台采样；息屏、离开、取消或到时自动结束。短时采样本身可能增加光感工作。")
+            note("采样 20 秒，息屏或离开即停止。")
             sensorLabel = note("默认光感 · 读取中")
-            note("以上是应用可见默认 Android 光感，不代表系统亮度控制器实际选用的光感。lx 是环境照度，不是屏幕输出亮度。")
+            note("lx 表示环境照度。此处是应用读取的光感，不一定是系统使用的传感器。")
             note("同型号 eSIM 固件离线对比", accent = true, gap = 15)
-            note("OS3.0.202 与 OS4.0.202 正常亮度映射表一致。亮度控制器预热 3 秒→1 秒；OS4 正常亮化不再要求慢速与快速光照均过阈值。暗化仍保留双判断。")
-            note("实际症状和运行配置尚待验证。本版不提供修改曲线或系统 Hook；不涉及 AOD、MCU、热保护。")
+            note("OS3.0.202 与 OS4.0.202 亮度曲线相同；新版预热由 3 秒缩短至 1 秒，并加快亮化判断。")
+            note("自动亮度异常待定位；当前仅支持诊断。")
         }
         setContentView(page)
         page.requestFocus()
