@@ -43,18 +43,17 @@ public final class ProjectionConfig {
     private record Proof(RootAttempt attempt,long exitedAt){}
     private static final String PREF="home_projection_v1", KEY="selected", MULTI="selected_set_v2";
     private static final String SAVED="saved_selection_set_v3", ENABLED="projection_enabled_v3";
-    private static final Set<String> PROTECTED=Set.of("android","com.topjohnwu.magisk",
-        "me.weishu.kernelsu","com.rifsxd.ksunext","me.bmax.apatch","org.lsposed.manager",
-        "moe.shizuku.privileged.api","rikka.appops");
+    // Only the platform package itself stays protected. Root/framework managers (Magisk, KernelSU,
+    // APatch, LSPosed, Shizuku, AppOps, ...) are ordinary third-party candidates: they still need a
+    // verified signer and single exported launcher before they can be hidden or launched.
+    private static final Set<String> PROTECTED=Set.of("android");
     private ProjectionConfig(){}
     public static boolean packageAllowed(String p){
         if(p==null||p.isEmpty()||p.length()>200||PROTECTED.contains(p))return false;
         if(OwnProjectionRoutes.own(p))return true;
         String s=p.toLowerCase(Locale.ROOT);
         return !(s.startsWith("com.ghzzz.")||s.startsWith("com.android.")||s.startsWith("com.xiaomi.")
-            ||s.startsWith("com.miui.")||s.startsWith("com.google.android.")||s.startsWith("org.lsposed.")
-            ||s.contains("kernelsu")||s.contains("magisk")||s.contains("shizuku")||s.contains("apatch")
-            ||s.contains("lsposed")||s.contains("rootmanager")||s.contains("xposed"));
+            ||s.startsWith("com.miui.")||s.startsWith("com.google.android."));
     }
     private static Intent query(String p){
         Intent i=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
