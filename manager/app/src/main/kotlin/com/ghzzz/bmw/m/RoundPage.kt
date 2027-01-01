@@ -170,13 +170,14 @@ internal class RoundPage @JvmOverloads constructor(context: Context, home: Boole
     }
 
     /** Three equal, independently focusable controls inside the circular viewport. */
-    fun shortcutRow(developer: RoundShortcut, baka: RoundShortcut, dirtyFrag: RoundShortcut) {
+    fun shortcutRow(vararg items: RoundShortcut) {
+        require(items.size in 1..3)
         val strip = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             isBaselineAligned = false
         }
-        for ((index, item) in listOf(developer, baka, dirtyFrag).withIndex()) {
+        for ((index, item) in items.withIndex()) {
             val tile = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER

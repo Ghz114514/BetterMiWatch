@@ -12,6 +12,8 @@
         <package android:name="com.xiaomi.miwear.settings" />
         <package android:name="com.resukisu.resukisu" />
         <package android:name="cc.star0.wear.dirtyfrag" />
+        <package android:name="moe.shizuku.privileged.api" />
+        <package android:name="com.rosan.installer.x.revived" />
         <package android:name="dev.round.wristback" />
     </queries>
     <application

@@ -26,7 +26,9 @@ internal enum class ManagerLink(val url: String) {
     SOURCE("https://github.com/Ghz114514/BetterMiWatch"),
     BILIBILI("https://space.bilibili.com/1199808099"),
     BAKASU("https://github.com/Baka-SU/BakaSU"),
-    WEAR_DIRTY_FRAG("https://github.com/Star-ZER0/WearDirtyFrag");
+    WEAR_DIRTY_FRAG("https://github.com/Star-ZER0/WearDirtyFrag"),
+    WHIZUKU("https://github.com/PianoEthan/Whizuku"),
+    INSTALLER_X("https://github.com/wxxsfxyzm/installerx-revived");
 
     fun browserIntent(): Intent? {
         if (url.isEmpty()) return null
@@ -36,7 +38,9 @@ internal enum class ManagerLink(val url: String) {
 
 internal enum class ShortcutProject(val title: String, val packageName: String, val link: ManagerLink?, val code: InfoCode?) {
     BAKASU("BakaSU", InstalledShortcut.BAKASU, ManagerLink.BAKASU, InfoCode.BAKASU),
-    WEAR_DIRTY_FRAG("WearDirtyFrag", InstalledShortcut.WEAR_DIRTY_FRAG, ManagerLink.WEAR_DIRTY_FRAG, InfoCode.WEAR_DIRTY_FRAG);
+    WEAR_DIRTY_FRAG("WearDirtyFrag", InstalledShortcut.WEAR_DIRTY_FRAG, ManagerLink.WEAR_DIRTY_FRAG, InfoCode.WEAR_DIRTY_FRAG),
+    WHIZUKU("Whizuku", InstalledShortcut.SHIZUKU, ManagerLink.WHIZUKU, InfoCode.WHIZUKU),
+    INSTALLER_X("InstallerX Revived", InstalledShortcut.INSTALLER_X, ManagerLink.INSTALLER_X, InfoCode.INSTALLER_X);
 
     companion object {
         fun find(packageName: String) = entries.firstOrNull { it.packageName == packageName }
@@ -150,7 +154,7 @@ class ShortcutProjectActivity : ManagerInfoActivity() {
             note("手机扫码 · 点击放大", gap = 5)
             note(link.url)
             if (project != null) note("当前未安装")
-            if (project == ShortcutProject.WEAR_DIRTY_FRAG)
+            if (project == ShortcutProject.WEAR_DIRTY_FRAG || project == ShortcutProject.WHIZUKU || project == ShortcutProject.INSTALLER_X)
                 note("第三方项目 · 仅提供项目链接，不执行提权或下载、安装操作。")
             button("返回") { finish() }
         }
@@ -171,7 +175,9 @@ internal enum class InfoCode(val resource: Int, val title: String, val descripti
     SOURCE(R.raw.about_bmw_qr, "手机扫码", "BetterMiWatch GitHub 项目二维码"),
     BAKASU(R.raw.about_bakasu_qr, "手机扫码", "BakaSU 官方 GitHub 项目二维码"),
     BILIBILI(R.raw.about_bilibili_qr, "手机扫码", "一千兆赫的哔哩哔哩主页二维码"),
-    WEAR_DIRTY_FRAG(R.raw.about_dirtyfrag_qr, "手机扫码", "WearDirtyFrag 项目主页二维码");
+    WEAR_DIRTY_FRAG(R.raw.about_dirtyfrag_qr, "手机扫码", "WearDirtyFrag 项目主页二维码"),
+    WHIZUKU(R.raw.about_whizuku_qr, "手机扫码", "Whizuku 项目主页二维码"),
+    INSTALLER_X(R.raw.about_installerx_qr, "手机扫码", "InstallerX Revived 项目主页二维码");
 
     @Suppress("DEPRECATION") // The compatible stream overload also works on Android 11.
     fun image(context: Context): Bitmap? = try {

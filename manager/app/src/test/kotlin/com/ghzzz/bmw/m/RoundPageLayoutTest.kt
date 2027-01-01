@@ -37,6 +37,28 @@ class RoundPageLayoutTest {
             layout(0, 0, dim, dim)
         }
 
+    @Test fun secondShortcutStripHasTwoIndependentTiles() {
+        val clicks = mutableListOf<String>()
+        val page = RoundPage(app, true).apply {
+            brand()
+            heading("BetterMiWatch", true)
+            shortcutRow(RoundShortcut("Shizuku", "Shizuku", R.drawable.ic_shortcut_root, action = { clicks += "shizuku" }),
+                RoundShortcut("InstallerX", "InstallerX Revived", R.drawable.ic_launch, action = { clicks += "installer" }))
+            val dim = dp(240)
+            measure(View.MeasureSpec.makeMeasureSpec(dim, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(dim, View.MeasureSpec.EXACTLY))
+            layout(0, 0, dim, dim)
+        }
+        val strip = (page.getChildAt(0) as LinearLayout).getChildAt(2) as LinearLayout
+        assertEquals(2, strip.childCount)
+        for (i in 0..1) {
+            assertTrue(strip.getChildAt(i).measuredWidth >= dp(48))
+            assertTrue(strip.getChildAt(i).performClick())
+        }
+        assertEquals(listOf("shizuku", "installer"), clicks)
+    }
+
+
     private fun verifyThreeIndependentControls() {
         val clicked = mutableListOf<String>()
         val view = page(clicked)

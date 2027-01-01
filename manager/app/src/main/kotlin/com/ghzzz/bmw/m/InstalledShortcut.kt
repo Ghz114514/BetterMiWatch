@@ -10,9 +10,11 @@ import android.content.pm.PackageManager
 internal object InstalledShortcut {
     const val BAKASU = "com.resukisu.resukisu"
     const val WEAR_DIRTY_FRAG = "cc.star0.wear.dirtyfrag"
+    const val SHIZUKU = "moe.shizuku.privileged.api"
+    const val INSTALLER_X = "com.rosan.installer.x.revived"
     data class Route(val component: ComponentName, val uid: Int, val updateTime: Long, val actualLabel: String)
     data class Availability(val route: Route? = null, val missing: Boolean = false)
-    fun allowed(pkg: String) = pkg == BAKASU || pkg == WEAR_DIRTY_FRAG
+    fun allowed(pkg: String) = pkg == BAKASU || pkg == WEAR_DIRTY_FRAG || pkg == SHIZUKU || pkg == INSTALLER_X
     fun matches(a: ActivityInfo?, pkg: String, uid: Int): Boolean =
         allowed(pkg) && uid > 0 && a != null && a.packageName == pkg && a.name?.isNotBlank() == true &&
             a.enabled && a.exported && a.permission.isNullOrEmpty() && a.applicationInfo?.uid == uid &&

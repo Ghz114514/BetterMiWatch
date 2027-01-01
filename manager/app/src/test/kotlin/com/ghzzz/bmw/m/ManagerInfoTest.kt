@@ -94,6 +94,20 @@ class ManagerInfoTest {
         assertTrue(texts.any { it == "当前未安装" })
     }
 
+    @Test fun whizukuAndInstallerXMissingProjectPagesUseUserLinks() {
+        val ctx = RuntimeEnvironment.getApplication()
+        assertEquals(ShortcutProject.WHIZUKU, ShortcutProject.find(InstalledShortcut.SHIZUKU))
+        assertEquals(ShortcutProject.INSTALLER_X, ShortcutProject.find(InstalledShortcut.INSTALLER_X))
+        for ((project, url, code) in listOf(
+            Triple(ShortcutProject.WHIZUKU, "https://github.com/PianoEthan/Whizuku", InfoCode.WHIZUKU),
+            Triple(ShortcutProject.INSTALLER_X, "https://github.com/wxxsfxyzm/installerx-revived", InfoCode.INSTALLER_X)
+        )) {
+            val texts = verifyProjectPage(ShortcutProjectActivity.route(ctx, project), url, code)
+            assertTrue(texts.any { it == "当前未安装" })
+        }
+    }
+
+
     @Test fun noBrowserShowsCopyOptionWithoutCrashingOrOpeningAlternative() {
         val ctl = Robolectric.buildActivity(NoBrowserInfoActivity::class.java).setup()
         val activity = ctl.get()

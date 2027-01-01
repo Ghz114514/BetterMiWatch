@@ -1,10 +1,10 @@
 # 管理器使用说明
 
-当前公开源码：**1.0.0**（版本码 11）。以 Xiaomi Watch 5 eSIM、OS4.0.202.0 / Android 15 为主要测试环境。不同系统版本的表现可能有所不同。
+当前公开源码：**1.0.1**（版本码 12）。以 Xiaomi Watch 5 eSIM、OS4.0.202.0 / Android 15 为主要测试环境。不同系统版本的表现可能有所不同。
 
 ## 首页
 
-首页提供开发者选项、BakaSU 与 WearDirtyFrag 的快捷入口，并集中管理快启和腕返。第三方工具需自行安装。
+首页提供开发者选项、BakaSU 与 WearDirtyFrag、Whizuku 和 InstallerX Revived 的快捷入口，并集中管理快启和腕返。第三方工具需自行安装。
 
 - **快启**：[独立仓库](https://github.com/Ghz114514/BetterMiWatch-QuickLaunch)，正式同签名版本可以从管理器进入设置。
 - **腕返**：[原仓库](https://github.com/valorubk/WristBack)，管理器提供应用入口与无障碍状态检查。

@@ -29,10 +29,12 @@ class ManagerActivity : Activity() {
     private data class ShortcutRoutes(
         val developer: Boolean = false,
         val baka: InstalledShortcut.Availability = InstalledShortcut.Availability(),
-        val dirty: InstalledShortcut.Availability = InstalledShortcut.Availability()
+        val dirty: InstalledShortcut.Availability = InstalledShortcut.Availability(),
+        val shizuku: InstalledShortcut.Availability = InstalledShortcut.Availability(),
+        val installer: InstalledShortcut.Availability = InstalledShortcut.Availability()
     )
     private var shortcuts = ShortcutRoutes()
-    private val shortcutPackages = setOf(InstalledShortcut.BAKASU, InstalledShortcut.WEAR_DIRTY_FRAG,
+    private val shortcutPackages = setOf(InstalledShortcut.BAKASU, InstalledShortcut.WEAR_DIRTY_FRAG, InstalledShortcut.SHIZUKU, InstalledShortcut.INSTALLER_X,
         DeveloperSettingsRoute.TARGET.packageName)
     private var selected: String? = null
     private var managing = false
@@ -156,7 +158,9 @@ class ManagerActivity : Activity() {
                 modules to ShortcutRoutes(
                     DeveloperSettingsRoute.resolve(pm) != null,
                     InstalledShortcut.inspect(pm, InstalledShortcut.BAKASU),
-                    InstalledShortcut.inspect(pm, InstalledShortcut.WEAR_DIRTY_FRAG)
+                    InstalledShortcut.inspect(pm, InstalledShortcut.WEAR_DIRTY_FRAG),
+                    InstalledShortcut.inspect(pm, InstalledShortcut.SHIZUKU),
+                    InstalledShortcut.inspect(pm, InstalledShortcut.INSTALLER_X)
                 )
             }
             // Recheck on every resume. Only retain the view when its captured Scan values
@@ -224,6 +228,7 @@ class ManagerActivity : Activity() {
                     val summary = when {
                         route != null -> "打开 · " + route.actualLabel
                         project != null -> "未安装 · 查看项目"
+                        availability.missing -> "未安装"
                         else -> "公开入口不可用"
                     }
                     return RoundShortcut(title, "$fullTitle，$summary", fallback, drawable,
@@ -256,6 +261,11 @@ class ManagerActivity : Activity() {
                     installedShortcut("BakaSU", "BakaSU", InstalledShortcut.BAKASU, R.drawable.ic_shortcut_root, shortcuts.baka),
                     installedShortcut(if (compact) "WDF" else "DirtyFrag", "WearDirtyFrag",
                         InstalledShortcut.WEAR_DIRTY_FRAG, R.drawable.ic_shortcut_frag, shortcuts.dirty))
+                val shizuku = installedShortcut("Whizuku", "Whizuku", InstalledShortcut.SHIZUKU,
+                    R.drawable.ic_shortcut_root, shortcuts.shizuku)
+                shortcutRow(shizuku,
+                    installedShortcut("InstallerX", "InstallerX Revived", InstalledShortcut.INSTALLER_X,
+                        R.drawable.ic_launch, shortcuts.installer))
                 section("应用扩展", gap = 16)
             }
             for (scan in scans) {
