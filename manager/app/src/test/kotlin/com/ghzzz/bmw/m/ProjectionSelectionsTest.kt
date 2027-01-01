@@ -33,16 +33,18 @@ class ProjectionSelectionsTest {
         assertFalse(ProjectionConfig.verify(pm,listOf(entry)))
         assertNull(ProjectionConfig.launch(pm,entry))
     }
-    @Test fun privilegedManagersFollowTheSameRulesAsOtherThirdPartyApps(){
-        // Root/framework managers are ordinary candidates now; none of the old name-based blocks remain.
+    @Test fun privilegedManagersOemToolsAndSystemManagersAreCandidates(){
+        // Third-party root/framework managers, preinstalled OEM/system managers and alias launchers
+        // all share the same candidate rule now; only the platform package and unrelated own
+        // packages stay out before identity verification.
         for(pkg in listOf("com.topjohnwu.magisk","me.weishu.kernelsu","com.rifsxd.ksunext","me.bmax.apatch",
             "org.lsposed.manager","org.lsposed.other","moe.shizuku.privileged.api","rikka.appops",
-            "com.example.magiskhelper","com.example.rootmanager","com.example.xposed.tools")){
+            "com.example.magiskhelper","com.example.rootmanager","com.example.xposed.tools",
+            "com.android.settings","com.xiaomi.miwear.home","com.xiaomi.miwear.settings",
+            "com.miui.securitycenter","com.google.android.gms","app.demo.any")){
             assertTrue(pkg,ProjectionConfig.packageAllowed(pkg))
         }
-        // System/OEM entries and unrelated own packages stay excluded.
-        for(pkg in listOf("android","com.android.settings","com.xiaomi.miwear.home","com.miui.securitycenter",
-            "com.google.android.gms","com.ghzzz.unrelated")){
+        for(pkg in listOf("android","com.ghzzz.unrelated")){
             assertFalse(pkg,ProjectionConfig.packageAllowed(pkg))
         }
         assertTrue(ProjectionConfig.packageAllowed(OwnProjectionRoutes.MANAGER))
@@ -52,7 +54,8 @@ class ProjectionSelectionsTest {
         val a=item("app.demo.a")
         assertNull(ProjectionSelections.encode(listOf(a,a)))
         assertNull(ProjectionSelections.encode(listOf(a,item("app.demo.a","app.demo.a.Other"))))
-        assertNull(ProjectionSelections.encode(listOf(item("com.xiaomi.miwear.home"))))
+        assertNull(ProjectionSelections.encode(listOf(item("android"))))
+        assertNull(ProjectionSelections.encode(listOf(item("com.ghzzz.other"))))
         assertNull(ProjectionSelections.encode(listOf(item("com.ghzzz.bmw.ql"))))
         assertNull(ProjectionSelections.encode(listOf(item("app.demo.a",hash="bad"))))
         assertNull(ProjectionSelections.decode("app.demo.a/.Main|$signer"))

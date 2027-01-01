@@ -60,11 +60,14 @@ class ProjectionPagesTest {
         RoundPage(app).apply { projectionEditor(s, ProjectionUiList(s, c), false, false, calls.actions) }
 
     @Suppress("DEPRECATION")
-    private fun install(name: String, uid: Int): Pair<ProjectionSelections.Entry, ProjectionConfig.Candidate> {
+    private fun install(name: String, uid: Int, flags: Int = 0, aliasTarget: String? = null): Pair<ProjectionSelections.Entry, ProjectionConfig.Candidate> {
         val pkg = "app.projection." + name.lowercase()
         val sig = Signature(byteArrayOf(10, 20, 30))
-        val ai = ApplicationInfo().apply { packageName = pkg; this.uid = uid; enabled = true }
-        val act = ActivityInfo().apply { packageName = pkg; this.name = pkg + ".Main"; enabled = true; exported = true; applicationInfo = ai }
+        val ai = ApplicationInfo().apply { packageName = pkg; this.uid = uid; enabled = true; this.flags = flags }
+        val act = ActivityInfo().apply {
+            packageName = pkg; this.name = pkg + ".Main"; enabled = true; exported = true
+            applicationInfo = ai; targetActivity = aliasTarget
+        }
         val signed = SigningInfo().apply { shadowOf(this).setSignatures(arrayOf(sig)) }
         shadowOf(pm).installPackage(PackageInfo().apply { packageName = pkg; applicationInfo = ai; activities = arrayOf(act); signingInfo = signed; signatures = arrayOf(sig) })
         shadowOf(pm).setPackagesForUid(uid, pkg)
@@ -112,7 +115,7 @@ class ProjectionPagesTest {
         assertNull(intent.extras)
     }
 
-    @Test fun publicLauncherInventoryIncludesAliasAndSystemWithoutGrantingSelection() {
+    @Test fun publicLauncherInventoryKeepsUnverifiedEntriesReadOnly() {
         val (_, ordinary) = install("Ordinary", 10042)
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         fun visible(pkg: String, alias: Boolean, system: Boolean): ComponentName {
@@ -132,10 +135,54 @@ class ProjectionPagesTest {
         val system = visible("app.inventory.systemfixture", false, true)
         val inventory = VisibleLauncherInventory.read(pm, listOf(ordinary))
         assertTrue(inventory.readable)
-        assertTrue(inventory.entries.any { it.component == alias && it.reason.contains("别名") })
-        assertTrue(inventory.entries.any { it.component == system && it.reason.contains("系统") })
+        // These fixtures have no installed package/signature, so they stay visible as read-only
+        // regardless of alias or system flags.
+        assertTrue(inventory.entries.any { it.component == alias && it.reason == "入口身份或可恢复性尚未验证" })
+        assertTrue(inventory.entries.any { it.component == system && it.reason == "入口身份或可恢复性尚未验证" })
         assertFalse(inventory.entries.any { it.component == ordinary.component() })
         assertTrue(snapshot().entries().isEmpty())
+    }
+
+    @Test fun systemOemAndAliasPackagesCanBeSelectedAfterRelaxation() {
+        val (system, _) = install("SystemManager", 10042, ApplicationInfo.FLAG_SYSTEM)
+        val (alias, _) = install("AliasManager", 10043, aliasTarget = "app.projection.aliasmanager.Target")
+        assertNotNull(ProjectionConfig.identity(pm, system.component()))
+        assertNotNull(ProjectionConfig.identity(pm, alias.component()))
+        assertTrue(ProjectionConfig.toggle(app, system.component()))
+        assertTrue(ProjectionConfig.toggle(app, alias.component()))
+        assertEquals(setOf(system.component(), alias.component()), snapshot().entries().map { it.component() }.toSet())
+        assertTrue(ProjectionConfig.verify(pm, snapshot().entries()))
+        assertTrue(ProjectionConfig.packageAllowed("com.miui.securitycenter"))
+        assertTrue(ProjectionConfig.packageAllowed("com.xiaomi.miwear.settings"))
+        assertTrue(ProjectionConfig.packageAllowed("com.android.settings"))
+        assertTrue(ProjectionConfig.packageAllowed("com.google.android.gms"))
+    }
+
+    @Test fun appWithMultipleLauncherEntriesUsesItsVerifiedRoute() {
+        val pkg = "app.projection.multientry"
+        val uid = 10045
+        val sig = Signature(byteArrayOf(11, 12, 13))
+        val ai = ApplicationInfo().apply { packageName = pkg; this.uid = uid; enabled = true }
+        val first = ActivityInfo().apply { packageName = pkg; name = pkg + ".Main"; enabled = true; exported = true; applicationInfo = ai }
+        val second = ActivityInfo().apply { packageName = pkg; name = pkg + ".Second"; enabled = true; exported = true; applicationInfo = ai }
+        val signed = SigningInfo().apply { shadowOf(this).setSignatures(arrayOf(sig)) }
+        shadowOf(pm).installPackage(PackageInfo().apply {
+            packageName = pkg; applicationInfo = ai; activities = arrayOf(first, second); signingInfo = signed; signatures = arrayOf(sig)
+        })
+        shadowOf(pm).setPackagesForUid(uid, pkg)
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        shadowOf(pm).addResolveInfoForIntent(Intent(launcher).setPackage(pkg), ResolveInfo().apply { activityInfo = first })
+        shadowOf(pm).addResolveInfoForIntent(Intent(launcher).setPackage(pkg), ResolveInfo().apply { activityInfo = second })
+        shadowOf(pm).addResolveInfoForIntent(launcher, ResolveInfo().apply { activityInfo = first })
+        shadowOf(pm).addResolveInfoForIntent(launcher, ResolveInfo().apply { activityInfo = second })
+        val cert = ProjectionConfig.identity(pm, ComponentName(pkg, first.name))
+        assertNotNull(cert)
+        assertNotNull(ProjectionConfig.identity(pm, ComponentName(pkg, second.name)))
+        assertTrue(ProjectionConfig.toggle(app, ComponentName(pkg, first.name)))
+        assertTrue(ProjectionConfig.verify(pm, snapshot().entries()))
+        val offered = ProjectionConfig.choices(app).filter { it.component().packageName == pkg }
+        assertEquals(1, offered.size)
+        assertTrue(offered.single().component() == ComponentName(pkg, first.name) || offered.single().component() == ComponentName(pkg, second.name))
     }
 
 
