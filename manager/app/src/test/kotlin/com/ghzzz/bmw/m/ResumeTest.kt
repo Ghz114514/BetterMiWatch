@@ -1,6 +1,12 @@
 package com.ghzzz.bmw.m
 
 import android.os.Looper
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
+import android.content.pm.ResolveInfo
+import android.view.View
 import android.view.ViewGroup
 import kotlinx.coroutines.Job
 import org.junit.Assert.*
@@ -44,6 +50,64 @@ class ResumeTest {
         ctl.resume()
         refreshed()
         assertNotSame(original, content.getChildAt(0))
+        ctl.pause().stop().destroy()
+    }
+
+    @Test fun shortcutInstallationRefreshesHomeEvenWhenModuleScansAreUnchanged() {
+        val ctl = Robolectric.buildActivity(ManagerActivity::class.java).setup()
+        val a = ctl.get()
+        val content = a.findViewById<ViewGroup>(android.R.id.content)
+        val job = a.javaClass.getDeclaredField("loading").apply { isAccessible = true }
+        fun refreshed() {
+            val task = job.get(a) as Job
+            repeat(250) {
+                shadowOf(Looper.getMainLooper()).idleFor(5, TimeUnit.MILLISECONDS)
+                if (task.isCompleted) {
+                    assertFalse(task.isCancelled)
+                    return
+                }
+                Thread.sleep(4)
+            }
+            error("Refresh not completed")
+        }
+        fun shortcut(view: View): View? {
+            if (view.contentDescription?.startsWith("BakaSU，") == true) return view
+            if (view is ViewGroup) for (i in 0 until view.childCount) {
+                shortcut(view.getChildAt(i))?.let { return it }
+            }
+            return null
+        }
+        refreshed()
+        val old = content.getChildAt(0)
+        assertFalse(shortcut(old)!!.isEnabled)
+        ctl.pause()
+        val pkg = InstalledShortcut.BAKASU
+        val actual = ActivityInfo().apply {
+            packageName = pkg
+            name = "$pkg.RealLauncher"
+            enabled = true
+            exported = true
+            applicationInfo = ApplicationInfo().apply {
+                packageName = pkg
+                uid = 10042
+                enabled = true
+                nonLocalizedLabel = "BakaSU"
+            }
+        }
+        val pm = a.packageManager
+        shadowOf(pm).installPackage(PackageInfo().apply {
+            packageName = pkg
+            applicationInfo = actual.applicationInfo
+            activities = arrayOf(actual)
+            lastUpdateTime = 123L
+        })
+        val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(pkg)
+        shadowOf(pm).addResolveInfoForIntent(query, ResolveInfo().apply { activityInfo = actual })
+        ctl.resume()
+        refreshed()
+        val current = content.getChildAt(0)
+        assertNotSame(old, current)
+        assertTrue(shortcut(current)!!.isEnabled)
         ctl.pause().stop().destroy()
     }
 

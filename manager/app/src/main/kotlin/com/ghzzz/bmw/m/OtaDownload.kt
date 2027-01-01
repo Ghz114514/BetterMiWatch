@@ -94,7 +94,7 @@ internal object OtaFiles {
     }?.sortedByDescending{it.lastModified()}?:emptyList()
     fun inspect(file:File):OtaFormat.Preview=FileInputStream(file).use{OtaFormat.inspect(it.channel,file.name)}
     fun deleteCompleted(c:Context,file:File):Boolean{
-        if(OtaDownload.running.get())return false
+        if(OtaDownload.running.get()||OtaApply.busy)return false
         return try{
             val target=OtaFormat.targetForName(file.name)
             val spec=OtaFormat.official("https://"+OtaFormat.HOST+"/"+target+"/"+file.name)
@@ -109,7 +109,7 @@ internal object OtaFiles {
         ?.mapNotNull{f->try{val name=f.name.removeSuffix(".partial");OtaFormat.targetForName(name);name}catch(_:Exception){null}}?:emptyList()
     /** Explicit user-confirmed discard of unfinished file only. Never remove completed firmware or system files. */
     fun discard(c:Context,spec:OtaFormat.Official):Boolean{
-        if(OtaDownload.running.get())return false
+        if(OtaDownload.running.get()||OtaApply.busy)return false
         return try{
             val p=paths(c,spec)
             if(p.target.exists())return false
@@ -140,7 +140,7 @@ internal class OtaDownload(private val c:Context,private val spec:OtaFormat.Offi
         return preview
     }
     fun run():OtaFormat.Preview{
-        if(!running.compareAndSet(false,true))throw OtaFormat.Rejected("已有下载正在执行")
+        if(OtaApply.busy||!running.compareAndSet(false,true))throw OtaFormat.Rejected("已有下载或更新操作正在执行")
         var connection:HttpsURLConnection?=null
         try{
             OtaFormat.checkTarget(OtaWatch.device(),spec.target())

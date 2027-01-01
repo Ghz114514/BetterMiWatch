@@ -32,7 +32,7 @@ public final class OtaFormat {
     public record Device(String device,String current,String fingerprint,int sdk,long utc,String spl){}
     public record Preview(String file,String target,String fingerprint,String sdk,String spl,long timestamp,
                          long zipSize,long payloadOffset,long payloadSize,long unsignedMetadata,long signedMetadata,
-                         String expectedMcuMd5,Map<String,String> metadata,long bytesRead){}
+                         String expectedMcuMd5,Map<String,String> metadata,long bytesRead,String payloadHeaders){}
     private record Entry(String name,int flags,int method,long crc,long compressed,long size,long local){}
     public static final class Rejected extends IOException{
         public Rejected(String message){super(message);}
@@ -228,6 +228,6 @@ public final class OtaFormat {
         long stamp=number(meta.get("post-timestamp"),"构建时间");String sdk=meta.get("post-sdk-level"),spl=meta.get("post-security-patch-level");
         number(sdk,"目标SDK");
         try{LocalDate.parse(spl);}catch(Exception e){throw new Rejected("目标安全补丁等级无效");}
-        return new Preview(filename,target,build,sdk,spl,stamp,r.size,off,p.size(),unsigned,signed,MCU_EXPECTED.get(ph.get("FILE_HASH")),Map.copyOf(meta),r.total);
+        return new Preview(filename,target,build,sdk,spl,stamp,r.size,off,p.size(),unsigned,signed,MCU_EXPECTED.get(ph.get("FILE_HASH")),Map.copyOf(meta),r.total,props.stripTrailing());
     }
 }

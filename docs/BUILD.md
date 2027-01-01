@@ -49,3 +49,5 @@
 - 280 项单元测试全部通过，无失败或跳过；Root helper 两道摘要校验及 API102 固定摘要校验通过。依赖警告/原 API 弃用警告不是实表验收结果。上述测试仅验证这些源码变体的构建和单测，不代表正式签名 APK、其他变体或所有手表功能已实测通过。
 
 后续 0.1.23-experimental 增量复验（同一公开隔离工作树）：完整实验 flags 的 `app:testDebugUnitTest` 134 项全部通过、`contract:test` 的 7 项保持 up-to-date（未改动），`app:assembleLsposed`、`app:lintVitalLsposed` 与 API102/Root helper 固定摘要校验再次通过。共 84 个任务（37 个实际执行、47 个 up-to-date），无测试失败或跳过。新增亮度/Wi-Fi 只读诊断、隐藏总开关及旧配置迁移仍未做实表验证。快启 0.3.9 源码没有变更，沿用上述验收结果。
+
+后续 0.1.24-experimental 增量复验（同一公开隔离工作树，以公开依赖本地缓存及独立测试签名）：完整实验 flags 下运行 CrownMotionTest、RoundPageLayoutTest、InstalledShortcutTest、ResumeTest、WifiRootReadTest、WifiUiTest、WifiDiagnosticsTest 共 28 项定向单元测试，7 组全部通过、无失败或跳过；app:assembleLsposed、app:lintVitalLsposed、API102/Root helper 固定摘要校验均通过。82 个任务（45 个实际执行、37 个 up-to-date）。这是对照该版本源码的离线增量验证，并非完整套件重跑；未实表验证新界面的手感、Root 只读信道页面或原生 OTA 安装执行，也没有发布该测试签名 APK。

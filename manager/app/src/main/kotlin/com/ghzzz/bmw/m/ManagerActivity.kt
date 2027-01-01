@@ -25,6 +25,15 @@ class ManagerActivity : Activity() {
     private val probe by lazy { ModuleProbe(applicationContext) }
     private val gates by lazy { EntryGates(applicationContext) }
     private var scans = emptyList<Scan>()
+    /** Read-only shortcut state is refreshed with module state, off the UI thread. */
+    private data class ShortcutRoutes(
+        val developer: Boolean = false,
+        val baka: InstalledShortcut.Route? = null,
+        val dirty: InstalledShortcut.Route? = null
+    )
+    private var shortcuts = ShortcutRoutes()
+    private val shortcutPackages = setOf(InstalledShortcut.BAKASU, InstalledShortcut.WEAR_DIRTY_FRAG,
+        DeveloperSettingsRoute.TARGET.packageName)
     private var selected: String? = null
     private var managing = false
     private var active = false
@@ -49,7 +58,7 @@ class ManagerActivity : Activity() {
     private val changes = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val pkg = intent.data?.schemeSpecificPart ?: return
-            if (catalog.modules.none { it.packageName == pkg }) return
+            if (catalog.modules.none { it.packageName == pkg } && pkg !in shortcutPackages) return
             // An update sends REMOVED, ADDED, REPLACED. Only ADDED represents the new install.
             if (intent.action == Intent.ACTION_PACKAGE_REMOVED && intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) {
                 opening?.cancel()
@@ -100,6 +109,7 @@ class ManagerActivity : Activity() {
             addAction(Intent.ACTION_PACKAGE_CHANGED)
             addDataScheme("package")
             catalog.modules.forEach { addDataSchemeSpecificPart(it.packageName, PatternMatcher.PATTERN_LITERAL) }
+            shortcutPackages.forEach { addDataSchemeSpecificPart(it, PatternMatcher.PATTERN_LITERAL) }
         })
         refresh()
     }
@@ -134,21 +144,29 @@ class ManagerActivity : Activity() {
         val previous = scans.takeIf { it.isNotEmpty() && loading?.isActive != true && changed != null }
         loading?.cancel()
         loading = ui.launch {
-            val updated = withContext(Dispatchers.IO) {
+            val (updated, updatedShortcuts) = withContext(Dispatchers.IO) {
                 // Warm preferences once, without copying the entire map on every resume.
                 if (firstLoad) gates.read(QuickLaunch.spec.id)
-                catalog.modules.mapIndexed { index, spec ->
+                val modules = catalog.modules.mapIndexed { index, spec ->
                     ensureActive()
                     if (previous != null && spec.packageName != changed) previous[index] else probe.inspect(spec)
                 }
+                ensureActive()
+                val pm = packageManager
+                modules to ShortcutRoutes(
+                    DeveloperSettingsRoute.resolve(pm) != null,
+                    InstalledShortcut.resolve(pm, InstalledShortcut.BAKASU),
+                    InstalledShortcut.resolve(pm, InstalledShortcut.WEAR_DIRTY_FRAG)
+                )
             }
             // Recheck on every resume. Only retain the view when its captured Scan values
             // (including install, UID and component), gate states and diagnostic still match.
-            if (updated == scans && restoredOffset == null && displayedAccess == wristAccess &&
+            if (updated == scans && updatedShortcuts == shortcuts && restoredOffset == null && displayedAccess == wristAccess &&
                 displayedGates == updated.map(::enabled) &&
                 (!managing || selected != null || (displayedEntry == SettingsEntryState.read(this@ManagerActivity) &&
                     displayedReloadStatus == ScopeReloadClient.status && displayedRootRevision == RootReloadClient.revision))) return@launch
             scans = updated
+            shortcuts = updatedShortcuts
             render(restoredOffset ?: page.scrollY)
             restoredOffset = null
         }
@@ -195,9 +213,15 @@ class ManagerActivity : Activity() {
             if (managing) heading("管理与诊断") else {
                 brand()
                 heading(getString(R.string.app_name), true)
-                for((title,pkg) in listOf("BakaSU" to InstalledShortcut.BAKASU,"WearDirtyFrag" to InstalledShortcut.WEAR_DIRTY_FRAG)){
-                    val route=InstalledShortcut.resolve(packageManager,pkg)
-                    row(title,if(route==null)"未安装或公开入口不可用" else "打开 · "+route.actualLabel,
+                fun installedShortcut(title: String, fullTitle: String, pkg: String, fallback: Int,
+                                      route: InstalledShortcut.Route?): RoundShortcut {
+                    val drawable=route?.let {
+                        try { packageManager.getActivityIcon(it.component) } catch (_: RuntimeException) { null }
+                        catch (_: android.content.pm.PackageManager.NameNotFoundException) { null }
+                    }
+                    return RoundShortcut(title,
+                        if(route==null) "$fullTitle，未安装或公开入口不可用" else "$fullTitle，打开 · "+route.actualLabel,
+                        fallback, drawable,
                         action=if(route==null)null else {{
                             opening?.cancel()
                             if(active&&hasWindowFocus()&&reloadUnlocked(this@ManagerActivity)){
@@ -207,9 +231,9 @@ class ManagerActivity : Activity() {
                             }
                         }})
                 }
-                val developer=DeveloperSettingsRoute.resolve(packageManager)
-                row("开发者选项",if(developer!=null)"原生系统设置" else "当前系统入口不可用",
-                    action=if(developer==null)null else {{
+                val dev=RoundShortcut("开发者",if(shortcuts.developer)"开发者选项，原生系统设置" else "开发者选项，当前系统入口不可用",
+                    R.drawable.ic_shortcut_developer,
+                    action=if(!shortcuts.developer)null else {{
                         opening?.cancel()
                         if(active&&hasWindowFocus()&&reloadUnlocked(this@ManagerActivity)){
                             val current=DeveloperSettingsRoute.resolve(packageManager)
@@ -217,6 +241,13 @@ class ManagerActivity : Activity() {
                             else try{startActivity(current)}catch(_:RuntimeException){message("开发者选项暂不可打开")}
                         }
                     }})
+                val config = resources.configuration
+                val compact = minOf(config.screenWidthDp, config.screenHeightDp) < 216 || config.fontScale > 1.1f
+                shortcutRow(dev,
+                    installedShortcut("BakaSU", "BakaSU", InstalledShortcut.BAKASU, R.drawable.ic_shortcut_root, shortcuts.baka),
+                    installedShortcut(if (compact) "WDF" else "DirtyFrag", "WearDirtyFrag",
+                        InstalledShortcut.WEAR_DIRTY_FRAG, R.drawable.ic_shortcut_frag, shortcuts.dirty))
+                section("应用扩展", gap = 16)
             }
             for (scan in scans) {
                 val icon = when (scan.spec) {
@@ -240,8 +271,8 @@ class ManagerActivity : Activity() {
                 note("已恢复管理器桌面入口\nLSPosed 和系统设置可继续打开")
             }
             if (managing) scopeReloadRow()
-            if (!managing) heading("系统功能")
-            if (!managing) row("系统自主更新器", "下载与只读预检 · 不提交") {
+            if (!managing) section("系统功能", gap = 20)
+            if (!managing) row("系统自主更新器", "下载与原生更新") {
                 opening?.cancel()
                 if (active && hasWindowFocus()) startActivity(Intent(this@ManagerActivity, OtaActivity::class.java))
             }
@@ -257,7 +288,8 @@ class ManagerActivity : Activity() {
                 opening?.cancel()
                 if (active && hasWindowFocus()) startActivity(Intent(this@ManagerActivity, ProjectionSettingsActivity::class.java))
             }
-            if (!managing) button("管理与诊断") {
+            if (!managing) section("管理", gap = 20)
+            if (!managing) row("管理与诊断") {
                 if (scans.size == 1) detail(scans.single()) else {
                     opening?.cancel()
                     homeY = page.scrollY

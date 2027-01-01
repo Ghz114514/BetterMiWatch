@@ -7,7 +7,9 @@ internal class CrownMotion {
     private var lastTick:Long?=null
     fun distance(axis:Float,density:Float):Int{
         if(!axis.isFinite()||!density.isFinite()||density<=0f)return 0
-        residual-=axis.coerceIn(-8f,8f)*42f*density
+        // Common one-detent movement is faster; cap rare batched bursts
+        // near the old maximum (6*58dp vs 8*42dp).
+        residual-=axis.coerceIn(-6f,6f)*58f*density
         val pixels=residual.roundToInt()
         residual-=pixels
         return pixels

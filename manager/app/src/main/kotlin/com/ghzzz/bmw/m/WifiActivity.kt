@@ -17,6 +17,9 @@ class WifiActivity : Activity() {
     private var pendingResult = false
     private var resumed = false
     private var loadingChannels: Boolean? = null
+    private var rootReading: Job? = null
+    private var rootResult: WifiRootRead.Result? = null
+    private var rootBusy = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -33,6 +36,8 @@ class WifiActivity : Activity() {
     override fun onPause() {
         resumed = false
         reading?.cancel()
+        rootReading?.cancel()
+        rootBusy = false
         super.onPause()
     }
 
@@ -48,6 +53,23 @@ class WifiActivity : Activity() {
         reading = ui.launch {
             val result = withContext(Dispatchers.IO) { inspectWifi(app, channels) }
             if (resumed && !isFinishing) show(result)
+        }
+    }
+
+    private fun readRoot(snapshot: WifiSnapshot) {
+        if (!resumed || !hasWindowFocus() || rootBusy) return
+        rootBusy = true
+        rootResult = null
+        show(snapshot)
+        rootReading = ui.launch {
+            val result = try { runInterruptible(Dispatchers.IO) { WifiRootRead.inspect() } }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { WifiRootRead.Result(null, null) }
+            rootBusy = false
+            if (resumed && !isFinishing) {
+                rootResult = result
+                show(snapshot)
+            }
         }
     }
 
@@ -115,7 +137,7 @@ class WifiActivity : Activity() {
                 }
             }, gap = 3)
             note("当前关联 · " + snapshot.linkMHz.display { "$it MHz" }, gap = 3)
-            note("框架资源本身可返回支持，并非芯片能力证据。已取证的202设置本来请求双频扫描；主板、驱动、射频仍待验证。")
+            note("框架资源本身可返回支持，并非芯片能力证据。已取证的202 设置本来请求双频扫描；驱动实测全禁用 5 GHz，不能据此判断整机射频支持。")
             if (snapshot.framework != Reading.Missing(Unavailable.NO_RADIO) &&
                 snapshot.framework != Reading.Missing(Unavailable.NO_SERVICE)) {
                 if (Build.VERSION.SDK_INT >= 34) {
@@ -125,6 +147,19 @@ class WifiActivity : Activity() {
                     note("信道诊断需 Android 14\n或更新版本")
                 }
             }
+            note("驱动信道", accent = true, gap = 15)
+            note("手动 Root 只读查询，不扫描、不改频段。驱动可能只报告所有模式，而非 STA。")
+            if (rootBusy) note("等待 Root 授权及信道输出")
+            rootResult?.let { r ->
+                fun bandText(b: WifiRootRead.Band?) = b?.let {
+                    "${it.count} 个 · " + if (it.sta) "STA" else "all modes"
+                } ?: "未能读取"
+                note("2.4 GHz · " + bandText(r.low), gap = 4)
+                note("5 GHz · " + bandText(r.high), gap = 3)
+                if ((r.low?.count ?: 0) > 0 && r.high?.count == 0)
+                    note("实际驱动未提供可用 5 GHz 信道，设置开关无法解决。")
+            }
+            if (!rootBusy) button("Root 检查驱动信道") { readRoot(snapshot) }
             note("实机进一步核查（不自动执行）", accent = true, gap = 15)
             note("已连接的手机 Termux / ADB 中执行如下两条只读命令：\n" +
                 "adb shell cmd wifi get-allowed-channel -b 1\n" +

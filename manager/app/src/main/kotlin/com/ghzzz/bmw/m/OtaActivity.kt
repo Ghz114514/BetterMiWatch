@@ -13,7 +13,7 @@ import android.widget.TextView
 import com.ghzzz.bmw.m.ota.OtaFormat
 import java.io.File
 
-/** Handled locally, with explicit consent. This release intentionally has no apply/slot/Root route. */
+/** Local official-package OTA UI: download or select, explicitly confirm, then read-only progress. */
 class OtaActivity:Activity(){
     private lateinit var page:RoundPage
     private lateinit var link:EditText
@@ -61,7 +61,7 @@ class OtaActivity:Activity(){
         val wifi=runCatching{OtaWatch.wifi(this)!=null}.getOrDefault(false)
         page=RoundPage(this).apply{
             heading("系统自主更新器")
-            note("实验 · 手表端下载与只读预检")
+            note("实验 · 手表端官方下载与原生更新")
             note("当前 "+device.device()+" / "+device.current(),accent=true)
             note("充电≥50%及真实Wi-Fi才允许下载。离开或锁屏暂停，支持符合条件的断点续传。")
             if(c!=null)note("电量 "+c.percent+"% · "+(if(c.plugged)"已充电连接" else "未连接电源")+" · "+(if(wifi)"Wi-Fi 可用"else "Wi-Fi 未验证"),gap=4)
@@ -69,7 +69,8 @@ class OtaActivity:Activity(){
             if(busy){
                 if(download!=null)button("暂停下载",danger=true){download?.stop();message="正在暂停，请稍候";status.text=message}
             }
-            note("只接受小米官方 grasslte CDN 链接；不会跟随任何重定向。")
+            note("只接受小米官方 grasslte CDN 链接；不会跟随任何重定向。更新需要已授权 Root。")
+            button("刷新系统更新状态",action=if(!busy&&supported){{readApplyStatus()}}else null)
             link=urlField(entered,!busy&&supported)
             button("下载 / 续传",action=if(!busy&&supported){{ reviewDownload() }}else null)
             button("选择手表本地 ZIP",action=if(!busy&&supported){{ selectDocument() }}else null)
@@ -78,7 +79,8 @@ class OtaActivity:Activity(){
             if(files.isNotEmpty()){
                 note("已下载的本地固件",accent=true)
                 for(file in files){
-                                        row(file.name,"只读预检 · "+sizeText(file.length()),action=if(!busy&&supported){{previewFile(file)}}else null)
+                                        row(file.name,"官方原包 · "+sizeText(file.length()),action=if(!busy&&supported){{previewFile(file)}}else null)
+                    button("安装此官方固件",danger=true,action=if(!busy&&supported){{reviewApply(file)}}else null)
                     button("删除此本地副本",action=if(!busy){{reviewDelete(file)}}else null)
                 }
             }
@@ -90,7 +92,7 @@ class OtaActivity:Activity(){
                     button("清理此断点",action=if(!busy){{reviewDiscard(name)}}else null)
                 }
             }
-            note("本版不会写入 /data/ota_package、调用 update_engine、修改 care_map/MCU、切槽或重启。即使预检通过，仍需原生OTA签名、适用性及当前 MCU 证明。")
+            note("更新沿用已经验证的手表本地原包流程，避免重复大载荷 SHA。原生引擎验证签名和适用性；提交后可离开页面，仅刷新状态，不自动重试、切槽或重启。外部选择的 ZIP 只读预览；安装请使用内置官方下载器，以保障 MCU 与 care_map 来源。")
         }
         setContentView(page);page.requestFocus()
     }
@@ -123,7 +125,7 @@ class OtaActivity:Activity(){
         download=job;show()
         worker {
             val p=job.run()
-            resultText(p,"下载完成，静态预检通过")+" \n手表本地："+OtaFiles.paths(this,spec).target.path
+            resultText(p,"下载完成 · 可选择安装")+" \n手表本地："+OtaFiles.paths(this,spec).target.path
         }
     }
     private fun selectDocument(){
@@ -177,6 +179,33 @@ class OtaActivity:Activity(){
         append(if(p.expectedMcuMd5()!=null)"\n已知历史 MCU 摘要；本次未核验完成"else "\n缺少独立预期 MCU 摘要")
         append("\n未运行 native 签名/适用性验证、未检查引擎/snapshot、未提交更新。")
     }
+    private fun reviewApply(file:File){
+        if(!allowed()||dialog?.isShowing==true)return
+        val target=try{OtaFormat.targetForName(file.name).also{OtaFormat.checkTarget(OtaWatch.device(),it)}}catch(e:Exception){error(safe(e));return}
+        val d=RoundConfirmDialog(this,"安装官方 OTA？",
+            "当前 "+OtaWatch.device().current()+" → "+target+"。此操作会将原包放到系统 OTA 目录、通过原生引擎验证并提交一次真实系统更新。保持充电且电量≥50%，提交前不要离开或锁屏。提交后不要强制重启或切槽；仅在本次 MCU 与后安装均确认后手动重启。该实验性实现尚未实表验证。",
+            "确认安装",danger=true){current->
+            val proceed=active&&!busy&&!isFinishing&&reloadUnlocked(this)
+            current.dismiss()
+            if(proceed){
+                busy=true;message="准备原生更新";show()
+                worker {
+                    OtaApply.apply(applicationContext,file,{active&&!isFinishing&&!isDestroyed}){text->
+                        runOnUiThread{
+                            message=text
+                            if(active&&::status.isInitialized)status.text=text
+                        }
+                    }
+                }
+            }
+        }
+        present(d)
+    }
+    private fun readApplyStatus(){
+        if(!allowed())return
+        busy=true;message="读取原生引擎、快照及本次 MCU/后安装状态";show()
+        worker{OtaApply.report(applicationContext)}
+    }
     private fun resumePartial(name:String){
         if(!allowed())return
         try{
@@ -229,7 +258,7 @@ class OtaActivity:Activity(){
             }
         },"bmw-ota-foreground").apply{isDaemon=true;start()}
     }
-    private fun safe(e:Exception)=if(e is OtaFormat.Rejected)e.message?:"预检拒绝"else "读取/网络失败；未提交OTA，已保存的断点不会自动重试。"
+    private fun safe(e:Exception)=if(e is OtaFormat.Rejected)e.message?:"预检拒绝"else "操作失败；若已有升级记录，仅刷新状态。保留断点与记录，不自动重试。"
     private fun sizeText(bytes:Long)=if(bytes>=1024L*1024*1024)String.format(java.util.Locale.ROOT,"%.2f GiB",bytes/1073741824.0)else
         String.format(java.util.Locale.ROOT,"%.1f MiB",bytes/1048576.0)
     override fun dispatchGenericMotionEvent(event:MotionEvent):Boolean{
