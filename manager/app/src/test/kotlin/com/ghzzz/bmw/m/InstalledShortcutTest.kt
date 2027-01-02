@@ -38,7 +38,7 @@ class InstalledShortcutTest {
         assertEquals(setOf(Intent.CATEGORY_LAUNCHER), request.categories)
         assertEquals(actual.name, request.component?.className)
         assertNull(request.extras)
-        assertTrue(ProjectionConfig.packageAllowed(pkg))
+        assertFalse(ProjectionConfig.packageAllowed(pkg))
         assertFalse(InstalledShortcut.matches(activity(pkg, pkg + ".Private", "android.permission.WRITE_SECURE_SETTINGS"), pkg, 10042))
     }
 

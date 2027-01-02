@@ -2,6 +2,7 @@ package com.ghzzz.bmw.m
 
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 
 /** Read-only public launcher inventory. It does not participate in selection or projection. */
@@ -19,8 +20,12 @@ internal data class VisibleLauncherInventory(val entries: List<VisibleLauncherEn
                     val c = ComponentName(a.packageName, a.name)
                     if (c in allowed) return@mapNotNull null
                     val label = runCatching { route.loadLabel(pm)?.toString() }.getOrNull()?.takeIf { it.isNotBlank() } ?: c.packageName
+                    val flags = a.applicationInfo?.flags ?: 0
                     val reason = when {
-                        !ProjectionConfig.packageAllowed(c.packageName) -> "平台保留入口"
+                        !ProjectionConfig.packageAllowed(c.packageName) ||
+                            flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0 ->
+                            "系统、权限或恢复入口"
+                        a.targetActivity != null -> "桌面入口别名尚未验证"
                         else -> "入口身份或可恢复性尚未验证"
                     }
                     VisibleLauncherEntry(c, label, reason)
