@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -31,23 +31,23 @@ jobs:
         run: pwsh -NoProfile -File ./manager/Prepare-Native.ps1
 
       - name: Build and verify ARM32 root helper
-        run: pwsh -NoProfile -File ./manager/Build-RootHelper.ps1 -NdkRoot "$ANDROID_HOME/ndk/27.3.13750724"
+        run: pwsh -NoProfile -File ./manager/Build-RootHelper.ps1 -NdkRoot "$env:ANDROID_HOME\ndk\27.3.13750724"
 
       - name: Test and build desktop-experiment and beta APKs
         run: |
-          ./gradlew -p manager --no-daemon --console=plain \
-            -PmanagerHomeProbe=true -PmanagerHomeExperiment=true \
-            -PmanagerHomeClickTrace=true -PmanagerHomeReloadUi=true \
-            -PmanagerHomeMulti=true \
-            :contract:test :app:testDebugUnitTest \
+          ./gradlew.bat -p manager --no-daemon --console=plain `
+            -PmanagerHomeProbe=true -PmanagerHomeExperiment=true `
+            -PmanagerHomeClickTrace=true -PmanagerHomeReloadUi=true `
+            -PmanagerHomeMulti=true `
+            :contract:test :app:testDebugUnitTest `
             :app:assembleLsposed :app:assembleBeta
 
       - name: Stage APKs
         run: |
-          mkdir -p dist
-          cp manager/app/build/outputs/apk/lsposed/*.apk "dist/BetterMiWatch-pre-${GITHUB_RUN_NUMBER}-lsposed-experiment.apk"
-          cp manager/app/build/outputs/apk/beta/*.apk "dist/BetterMiWatch-pre-${GITHUB_RUN_NUMBER}-beta.apk"
-          ls -l dist
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item manager/app/build/outputs/apk/lsposed/*.apk "dist/BetterMiWatch-pre-$env:GITHUB_RUN_NUMBER-lsposed-experiment.apk"
+          Copy-Item manager/app/build/outputs/apk/beta/*.apk "dist/BetterMiWatch-pre-$env:GITHUB_RUN_NUMBER-beta.apk"
+          Get-ChildItem dist
 
       - name: Create GitHub pre-release
         uses: softprops/action-gh-release@v2
