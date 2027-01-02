@@ -43,18 +43,15 @@ public final class ProjectionConfig {
     private record Proof(RootAttempt attempt,long exitedAt){}
     private static final String PREF="home_projection_v1", KEY="selected", MULTI="selected_set_v2";
     private static final String SAVED="saved_selection_set_v3", ENABLED="projection_enabled_v3";
-    private static final Set<String> PROTECTED=Set.of("android","com.topjohnwu.magisk",
-        "me.weishu.kernelsu","com.rifsxd.ksunext","me.bmax.apatch","org.lsposed.manager",
-        "moe.shizuku.privileged.api","rikka.appops");
+    // Platform package stays protected; unrelated own packages stay with their own app. Everything
+    // else - privileged managers, preinstalled OEM/system tools, alias or multi-entry launchers -
+    // is a candidate and must still pass the signer and exported-launcher checks in identity().
+    private static final Set<String> PROTECTED=Set.of("android");
     private ProjectionConfig(){}
     public static boolean packageAllowed(String p){
         if(p==null||p.isEmpty()||p.length()>200||PROTECTED.contains(p))return false;
         if(OwnProjectionRoutes.own(p))return true;
-        String s=p.toLowerCase(Locale.ROOT);
-        return !(s.startsWith("com.ghzzz.")||s.startsWith("com.android.")||s.startsWith("com.xiaomi.")
-            ||s.startsWith("com.miui.")||s.startsWith("com.google.android.")||s.startsWith("org.lsposed.")
-            ||s.contains("kernelsu")||s.contains("magisk")||s.contains("shizuku")||s.contains("apatch")
-            ||s.contains("lsposed")||s.contains("rootmanager")||s.contains("xposed"));
+        return !p.toLowerCase(Locale.ROOT).startsWith("com.ghzzz.");
     }
     private static Intent query(String p){
         Intent i=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
@@ -67,14 +64,20 @@ public final class ProjectionConfig {
         try{
             PackageInfo installed=pm.getPackageInfo(c.getPackageName(),PackageManager.GET_SIGNING_CERTIFICATES);
             ApplicationInfo a=installed.applicationInfo;
-            if(a==null||!c.getPackageName().equals(installed.packageName)||!a.enabled||a.uid<10000||a.uid>=100000||
-                (a.flags&(ApplicationInfo.FLAG_SYSTEM|ApplicationInfo.FLAG_UPDATED_SYSTEM_APP|ApplicationInfo.FLAG_SUSPENDED))!=0)return null;
+            if(a==null||!c.getPackageName().equals(installed.packageName)||!a.enabled||
+                (a.flags&ApplicationInfo.FLAG_SUSPENDED)!=0)return null;
             String[] pkgs=pm.getPackagesForUid(a.uid);
-            if(pkgs==null||pkgs.length!=1||!c.getPackageName().equals(pkgs[0]))return null;
+            if(pkgs==null||!java.util.Arrays.asList(pkgs).contains(c.getPackageName()))return null;
             List<ResolveInfo> routes=knownRoutes!=null?knownRoutes:pm.queryIntentActivities(query(c.getPackageName()),0);
-            if(routes==null||routes.size()!=1)return null;
-            ActivityInfo r=routes.get(0).activityInfo;
-            if(r==null||!r.enabled||!r.exported||r.targetActivity!=null||!OwnProjectionRoutes.launcherPermissionAllowed(c,r.permission)||
+            if(routes==null)return null;
+            ActivityInfo r=null;
+            for(ResolveInfo route:routes){
+                if(route==null)continue;
+                ActivityInfo activity=route.activityInfo;
+                if(activity!=null&&c.getPackageName().equals(activity.packageName)&&c.getClassName().equals(activity.name))r=activity;
+            }
+            if(r==null||!r.enabled||!r.exported||
+                (OwnProjectionRoutes.own(c.getPackageName())&&!OwnProjectionRoutes.launcherPermissionAllowed(c,r.permission))||
                 r.applicationInfo==null||r.applicationInfo.uid!=a.uid||!c.getPackageName().equals(r.packageName)||
                 !c.getClassName().equals(r.name)||installed.signingInfo==null||installed.signingInfo.hasMultipleSigners())return null;
             Signature[] signers=installed.signingInfo.getApkContentsSigners();
@@ -122,9 +125,12 @@ public final class ProjectionConfig {
             if(list==null)return out;
             for(ResolveInfo info:list){
                 ActivityInfo a=info.activityInfo;
-                if(a==null||!packageAllowed(a.packageName)||!seen.add(a.packageName))continue;
+                if(a==null||!packageAllowed(a.packageName)||seen.contains(a.packageName))continue;
                 ComponentName c=new ComponentName(a.packageName,a.name);
-                if(eligible(pm,c))out.add(new Candidate(c,String.valueOf(info.loadLabel(pm))));
+                if(eligible(pm,c)){
+                    seen.add(a.packageName);
+                    out.add(new Candidate(c,String.valueOf(info.loadLabel(pm))));
+                }
             }
             out.sort((a,b)->String.CASE_INSENSITIVE_ORDER.compare(a.label(),b.label()));
         }catch(Exception denied){out.clear();}
